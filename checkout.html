@@ -492,7 +492,7 @@ function _ppSummary() {
   _el('sum-name').textContent = p.name;
   _el('sum-price').textContent = money(p.price);
   _el('sum-period').textContent = ' hoy';
-  _el('sum-desc').textContent = n > 1 ? 'Total ' + money(pp.total) + ' en ' + n + ' cuotas. Las siguientes se cobran solas con tu tarjeta en su fecha; te avisamos 5 días antes.' : 'Total ' + money(pp.total) + ' en un solo pago.';
+  _el('sum-desc').textContent = n > 1 ? 'Total ' + money(pp.total) + ' en ' + n + ' cuotas. ' + (ins.slice(1).some(function(x) { return !x.due; }) ? 'La fecha del resto la acordamos contigo; se cobra con tu tarjeta guardada y te avisamos antes.' : 'Las siguientes se cobran solas con tu tarjeta en su fecha; te avisamos 5 días antes.') : 'Total ' + money(pp.total) + ' en un solo pago.';
   _el('sum-desc').style.display = '';
   _el('sum-inc').innerHTML = p.inc.map(function(t) { return '<div>' + CK_OK + _esc(t) + '</div>'; }).join('') +
     '<div>' + CK_OK + (pp.access_from >= n ? 'Tu acceso se activa al completar el pago' : pp.access_from <= 1 ? 'Tu acceso se activa con este primer pago' : 'Tu acceso se activa al pagar la cuota ' + pp.access_from) + '</div>';
@@ -500,7 +500,7 @@ function _ppSummary() {
   box.innerHTML = '<span>Cuota 1 · Hoy</span><span>' + money(p.price) + '</span>';
   var extra = document.getElementById('pp-rows');
   if (!extra) { extra = document.createElement('div'); extra.id = 'pp-rows'; box.parentNode.insertBefore(extra, box.nextSibling); }
-  extra.innerHTML = ins.slice(1).map(function(x) { return '<div class="r"><span>Cuota ' + x.n + ' · ' + _ppDate(x.due) + ' · automático</span><span>' + money(x.amount) + '</span></div>'; }).join('');
+  extra.innerHTML = ins.slice(1).map(function(x) { return '<div class="r"><span>Cuota ' + x.n + ' · ' + (x.due ? _ppDate(x.due) + ' · automático' : 'fecha por acordar') + '</span><span>' + money(x.amount) + '</span></div>'; }).join('');
   _el('sum-disc-row').style.display = 'none';
   var tot = money(p.price) + ' USD';
   _el('sum-total').textContent = tot;

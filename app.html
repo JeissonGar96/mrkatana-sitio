@@ -5586,7 +5586,7 @@ function _ajPayPlan(box) {
       var pct = Math.min(100, Math.round(Number(p.paid_total) / Number(p.total) * 100));
       var m = function(v) { v = Math.round(Number(v) * 100) / 100; return '$' + v.toLocaleString('en-US'); };
       var txt = p.status === 'done' ? 'Completado. ¡Gracias!' : p.status === 'late' ? 'Tenemos una cuota pendiente. Escríbenos por WhatsApp o cambia tu tarjeta abajo.' :
-        nx && nx.due ? 'Próxima cuota: ' + m(nx.amount) + ' el ' + _ajFmtDate(nx.due) + '. Se cobra sola con tu tarjeta.' : '';
+        nx && nx.due ? 'Próxima cuota: ' + m(nx.amount) + ' el ' + _ajFmtDate(nx.due) + '. Se cobra sola con tu tarjeta.' : nx ? 'Te falta ' + m(Number(p.total) - Number(p.paid_total)) + '. La fecha la acordamos contigo.' : '';
       var acc = !p.access_given && p.access_from > p.paid_count ? ' Tu acceso se activa al pagar la cuota ' + p.access_from + '.' : '';
       return _ajGroup('Plan de pago', _ajRow(_mkEsc(p.plan_name) + ' · ' + n + ' cuotas', 'Pagado ' + m(p.paid_total) + ' de ' + m(p.total) +
         '<div style="height:4px;background:rgba(var(--c-ov),.1);border-radius:3px;margin:7px 0 2px;max-width:220px"><i style="display:block;height:100%;width:' + pct + '%;background:rgb(var(--c-acc));border-radius:3px"></i></div>' +
@@ -7885,6 +7885,7 @@ function _ppCss() {
     '.pp-two{display:flex;gap:10px;}.pp-two>div{flex:1;min-width:0;}' +
     '.pp-q{display:flex;gap:8px;align-items:center;margin-bottom:8px;}.pp-q span{width:62px;flex-shrink:0;color:var(--c-muted);font-size:.78rem;}.pp-q input,.pp-q div{flex:1;min-width:0;}' +
     '.pp-q .pp-fx{padding:9px 11px;font-size:.82rem;color:var(--c-muted);}' +
+    '.pp-q .pp-nd{flex:none;display:flex;align-items:center;gap:5px;margin:0;text-transform:none;letter-spacing:0;font-size:.76rem;color:var(--c-muted);white-space:nowrap;cursor:pointer;}.pp-q .pp-nd input{flex:none;width:auto;margin:0;}.pp-q .pp-du:disabled{opacity:.35;}' +
     '.pp-sum{font-size:.78rem;color:var(--c-muted);margin:4px 0 0 70px;}.pp-sum b{color:var(--c-text);}' +
     '.pp-link{display:flex;gap:8px;align-items:center;border:1px dashed rgba(var(--c-acc),.5);border-radius:10px;padding:10px 12px;font-size:.8rem;color:var(--c-text2);word-break:break-all;}' +
     '.pp-link button{margin-left:auto;background:none;border:none;color:rgb(var(--c-acc));cursor:pointer;font-weight:600;flex-shrink:0;}' +
@@ -7923,7 +7924,7 @@ function _ppDraw(c) {
         var sub = r.profile ? _mkEsc(r.profile.email || '') : 'Sin cuenta aún';
         var pct = Math.min(100, Math.round(Number(r.paid_total || 0) / Number(r.total) * 100));
         var s = PP_ST[r.status] || PP_ST.waiting;
-        var nxt = r.status === 'done' || r.status === 'canceled' || !nx ? '—' : _ppMoney(nx.amount) + ' · ' + (nx.due ? _ppDay(nx.due) : 'al abrir el link');
+        var nxt = r.status === 'done' || r.status === 'canceled' || !nx ? '—' : _ppMoney(nx.amount) + ' · ' + (nx.due ? _ppDay(nx.due) : nx.n > 1 ? 'sin fecha' : 'al abrir el link');
         return '<div class="pp-row"><div>' + _mkEsc(who) + '<div class="pp-m">' + sub + '</div></div>' +
           '<div>' + _mkEsc(pn[r.plan_id] || r.plan_id) + ' · ' + n + (n === 1 ? ' cuota' : ' cuotas') + '</div>' +
           '<div>' + _ppMoney(r.paid_total) + ' de ' + _ppMoney(r.total) + '<div class="pp-bar"><i style="width:' + pct + '%"></i></div></div>' +
@@ -7963,13 +7964,14 @@ function _ppNew(r) {
     var base = Math.floor(tot / n * 100) / 100, last = Math.round((tot - base * (n - 1)) * 100) / 100;
     var h = '', use = pre && pre.length === n && Math.abs(pre.reduce(function(s, x) { return s + Number(x.amount); }, 0) - tot) < 0.01;
     for (var i = 0; i < n; i++) h += '<div class="pp-q"><span>Cuota ' + (i + 1) + '</span><input class="wp-input pp-am" type="number" min="1" step="0.01" value="' + (use ? pre[i].amount : i === n - 1 ? last : base) + '">' +
-      (i === 0 ? '<div class="pp-fx">Al pagar el link</div>' : '<input class="wp-input pp-du" type="date" value="' + (use && pre[i].due ? pre[i].due : _ppAddMonths(today, i)) + '">') + '</div>';
+      (i === 0 ? '<div class="pp-fx">Al pagar el link</div>' : '<input class="wp-input pp-du" type="date" value="' + (use && pre[i].due ? pre[i].due : _ppAddMonths(today, i)) + '"' + (use && !pre[i].due ? ' disabled' : '') + '><label class="pp-nd"><input type="checkbox" class="pp-ndc"' + (use && !pre[i].due ? ' checked' : '') + '>Sin fecha</label>') + '</div>';
     $('ppn-q').innerHTML = h;
     var a = $('ppn-acc'), keep = a.value;
     a.innerHTML = Array.from({ length: n }, function(_, i) { var k = i + 1; return '<option value="' + k + '">' + (k === n ? (n === 1 ? 'Al pagar' : 'Al terminar de pagar (cuota ' + n + ')') : 'Desde la cuota ' + k) + '</option>'; }).join('');
     a.value = keep && +keep <= n ? keep : String(n);
     sum();
     md.querySelectorAll('.pp-am').forEach(function(x) { x.oninput = sum; });
+    md.querySelectorAll('.pp-ndc').forEach(function(c) { c.onchange = function() { c.closest('.pp-q').querySelector('.pp-du').disabled = c.checked; }; });
   }
   function sum() {
     var t = 0; md.querySelectorAll('.pp-am').forEach(function(x) { t += Number(x.value) || 0; });
@@ -7986,9 +7988,10 @@ function _ppNew(r) {
   } else setTotal();
   $('ppn-go').onclick = function() {
     var b = this, ams = md.querySelectorAll('.pp-am'), dus = md.querySelectorAll('.pp-du'), inst = [];
-    ams.forEach(function(x, i) { inst.push({ amount: Number(x.value), due: i ? dus[i - 1].value : null }); });
+    ams.forEach(function(x, i) { inst.push({ amount: Number(x.value), due: i && !dus[i - 1].disabled ? dus[i - 1].value : null }); });
     if (inst.some(function(x) { return !(x.amount >= 1); })) return tst('Cada cuota debe ser de al menos $1', 1);
-    for (var i = 1; i < inst.length; i++) if (!inst[i].due || (i > 1 && inst[i].due <= inst[i - 1].due) || inst[i].due <= new Date().toISOString().slice(0, 10)) return tst('Revisa las fechas: cada cuota después de la anterior y después de hoy', 1);
+    var lastDue = new Date().toISOString().slice(0, 10);
+    for (var i = 1; i < inst.length; i++) { if (dus[i - 1].disabled) continue; if (!inst[i].due || inst[i].due <= lastDue) return tst('Revisa las fechas: cada cuota después de la anterior y después de hoy', 1); lastDue = inst[i].due; }
     b.disabled = true; b.textContent = r ? 'Guardando...' : 'Creando...';
     if (r) return _cwCall({ action: 'pp_update', id: r.id, plan_id: $('ppn-plan').value, client_name: $('ppn-name').value, installments: inst, access_from: +$('ppn-acc').value }).then(function(j) {
       b.disabled = false; b.textContent = 'Guardar cambios';
@@ -8015,8 +8018,8 @@ function _ppView(r) {
     _mkEsc(pn[r.plan_id] || r.plan_id) + ' · ' + _ppMoney(r.paid_total) + ' de ' + _ppMoney(r.total) + ' · <span class="pp-dot" style="background:' + s[1] + '"></span>' + s[0] + '</div>' +
     ins.map(function(x) {
       var paid = x.n <= r.paid_count, canEd = edit && !paid && x.n > 1;
-      return '<div class="pp-ins"><div>Cuota ' + x.n + ' · ' + _ppMoney(x.amount) + '<div class="pp-m">' + (paid ? 'Pagada' : x.n === r.paid_count + 1 && r.status === 'late' ? 'Atrasada' : x.due ? 'Se cobra sola' : 'Al abrir el link') + (x.n === r.access_from ? ' · da el acceso' : '') + '</div></div>' +
-        (canEd ? '<input type="date" class="wp-input" data-n="' + x.n + '" value="' + x.due + '">' : '<span style="color:var(--c-muted);font-size:.8rem;">' + (x.due ? _ppDay(x.due) : '') + '</span>') + '</div>';
+      return '<div class="pp-ins"><div>Cuota ' + x.n + ' · ' + _ppMoney(x.amount) + '<div class="pp-m">' + (paid ? 'Pagada' : x.n === r.paid_count + 1 && r.status === 'late' ? 'Atrasada' : x.due ? 'Se cobra sola' : x.n > 1 ? 'Sin fecha · ponle fecha cuando te pague' : 'Al abrir el link') + (x.n === r.access_from ? ' · da el acceso' : '') + '</div></div>' +
+        (canEd ? '<input type="date" class="wp-input" data-n="' + x.n + '" value="' + (x.due || '') + '">' : '<span style="color:var(--c-muted);font-size:.8rem;">' + (x.due ? _ppDay(x.due) : '') + '</span>') + '</div>';
     }).join('') +
     (r.last_error && r.status === 'late' ? '<div class="pp-m" style="margin-top:10px;">Último error del banco: ' + _mkEsc(r.last_error) + '</div>' : '') +
     '<div class="pp-acts">' + (r.status === 'waiting' ? '<button class="pp-a" id="ppv-cp">Copiar link</button><button class="pp-a" id="ppv-ed">Editar</button>' : '') +

@@ -5,6 +5,7 @@
 //   2. El cliente abre el link (/checkout?pp=CODIGO), crea su cuenta o inicia sesión y paga la cuota 1 con tarjeta (Whop).
 //      El link queda ligado a esa cuenta: nadie más lo puede usar.
 //   3. Las demás cuotas se cobran solas con la tarjeta guardada en su fecha (cron diario), con aviso 5 días antes.
+//      Una cuota puede quedar "sin fecha": no se cobra hasta que el admin le pone fecha en el plan (puede ser hoy).
 //      Si un cobro falla se reintenta a los 2 días; tras 3 intentos el plan queda "atrasado" y el admin decide.
 //   4. Al pagar la cuota elegida (access_from) se activa el programa completo, igual que una compra normal.
 
@@ -89,8 +90,9 @@ async function admin(sb, user, body, res) {
       const amount = r2(raw[i].amount);
       if (!(amount >= 1)) return { error: 'pp_amount' };
       let due = null;
-      if (i > 0) {
-        due = String(raw[i].due || '').slice(0, 10);
+      // Cuota sin fecha: no se cobra sola hasta que el admin le ponga una fecha
+      if (i > 0 && raw[i].due) {
+        due = String(raw[i].due).slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due <= prev) return { error: 'pp_dates' };
         prev = due;
       }
@@ -193,7 +195,7 @@ async function paid(sb, h, ord, pay) {
   // Cada cuota se cuenta una sola vez y en orden
   if (n !== pp.paid_count + 1) return { lines: [{ name: 'Cuota ' + n, text: 'Pago recibido' }], errors: [], already: true };
   const now = new Date().toISOString();
-  const nx = inst[n] ? inst[n].due + 'T15:00:00.000Z' : null;
+  const nx = inst[n] && inst[n].due ? inst[n].due + 'T15:00:00.000Z' : null;
   const upd = {
     paid_count: n, paid_total: r2(Number(pp.paid_total) + Number(ord.total)), user_id: pp.user_id || ord.user_id,
     status: n >= N ? 'done' : 'active', next_due: nx, fail_count: 0, last_error: null, last_try_at: null, reminded_for: null, updated_at: now
@@ -203,7 +205,7 @@ async function paid(sb, h, ord, pay) {
   if (pm) upd.whop_payment_method_id = pm;
   if (mb) upd.whop_member_id = mb;
   // El pedido de la cuota no da acceso; el acceso se da una vez, al llegar a la cuota elegida
-  const out = { lines: [{ name: 'Cuota ' + n + ' de ' + N, text: 'Pagado ' + money(upd.paid_total) + ' de ' + money(pp.total) + (nx ? '. Próxima cuota el ' + fdate(nx) : '. Plan completo') }], errors: [], total: ord.total };
+  const out = { lines: [{ name: 'Cuota ' + n + ' de ' + N, text: 'Pagado ' + money(upd.paid_total) + ' de ' + money(pp.total) + (nx ? '. Próxima cuota el ' + fdate(nx) : n < N ? '. El resto, cuando acordemos la fecha' : '. Plan completo') }], errors: [], total: ord.total };
   const claim = await sb.from('pay_plans').update(upd).eq('id', pp.id).eq('paid_count', pp.paid_count).select('id');
   if (!claim.data || !claim.data.length) return Object.assign(out, { already: true });
   if (!pp.access_given && n >= pp.access_from) {

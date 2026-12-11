@@ -7933,7 +7933,7 @@ function _ppDraw(c) {
       }).join('');
     }
     c.innerHTML = h + '</div>';
-    document.getElementById('pp-new').onclick = _ppNew;
+    document.getElementById('pp-new').onclick = function() { _ppNew(); };
     c.querySelectorAll('[data-pp]').forEach(function(b) {
       b.onclick = function() { var r = _pp.rows[+b.dataset.pp]; if (r.status === 'waiting') _ppCopy(r.code); _ppView(r); };
     });

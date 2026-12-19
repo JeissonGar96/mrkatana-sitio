@@ -172,6 +172,7 @@ async function launchMail(req, res) {
     }
     return sent;
   };
+  if (body.promo) return await promoMail(sb, body, u.user.email || me.email, from, res);
   if (body.wix) return await wixMail(sb, body, u.user.email || me.email, from, res);
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: await send([u.user.email || me.email].filter(Boolean)) });
   const prev = (await sb.from('site_settings').select('theme').eq('id', 5).maybeSingle()).data;
@@ -180,6 +181,32 @@ async function launchMail(req, res) {
   const pr = (await sb.from('profiles').select('email, role')).data || [];
   const list = [...new Set(pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff').map(p => p.email.trim().toLowerCase()))];
   return res.status(200).json({ ok: true, total: list.length, sent: await send(list) });
+}
+
+// Promo Navidad (50% Mentoría): a registrados sin clases activas, sin bajas ni "Novedades" apagado.
+// Resend gratis = 100 correos/día: cada envío manda máximo 90 y recuerda a quién ya le llegó (site_settings id 7).
+async function promoMail(sb, body, adminEmail, from, res) {
+  const subject = '50% en la Mentoría, solo hasta el 31 de diciembre';
+  const mail = to => ({ from, to: [to], subject, html: M.navidad(bajaUrl(to)), headers: { 'List-Unsubscribe': '<' + bajaUrl(to) + '>' } });
+  const post = async batch => { const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null); return !!(r && r.ok); };
+  if (body.test) return res.status(200).json({ ok: true, test: true, sent: adminEmail && await post([mail(adminEmail)]) ? 1 : 0 });
+  const off = new Set((((await sb.from('site_settings').select('theme').eq('id', 6).maybeSingle()).data || {}).theme || {}).bajas || []);
+  const st = ((await sb.from('site_settings').select('theme').eq('id', 7).maybeSingle()).data || {}).theme || {};
+  const done = new Set(st.navidad || []);
+  const noNews = new Set(((await sb.from('user_settings').select('id, notify_news')).data || []).filter(s => s.notify_news === false).map(s => s.id));
+  const now = Date.now();
+  const pr = (await sb.from('profiles').select('id, email, role, membership_end')).data || [];
+  const all = [...new Set(pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff' && !noNews.has(p.id) && !(p.membership_end && new Date(p.membership_end).getTime() > now))
+    .map(p => p.email.trim().toLowerCase()))].filter(e => !off.has(e));
+  const left = all.filter(e => !done.has(e));
+  if (body.count) return res.status(200).json({ ok: true, total: all.length, left: left.length });
+  const now90 = left.slice(0, 90);
+  let sent = 0;
+  if (now90.length && await post(now90.map(mail))) {
+    sent = now90.length; now90.forEach(e => done.add(e));
+    await sb.from('site_settings').upsert({ id: 7, theme: Object.assign({}, st, { navidad: [...done], navidad_at: new Date().toISOString() }), updated_at: new Date().toISOString() });
+  }
+  return res.status(200).json({ ok: true, promo: true, total: all.length, sent, left: left.length - sent });
 }
 
 // Contactos antiguos de Wix: la lista llega desde Admin (no se guarda), se quitan los ya registrados y los dados de baja.

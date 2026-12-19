@@ -100,4 +100,20 @@ function launch(kind, unsubUrl, email) {
     foot: 'Recibes este correo porque tienes una cuenta en Mr Katana FX. Si no quieres recibir novedades, toca Darme de baja.' });
 }
 
-module.exports = { page, launch, p, bl, box, h2, b, hl, esc, SITE };
+// Promo Navidad y fin de año 2026: 50% en la Mentoría con el código NAVIDAD50 (Admin > Avisos)
+function navidad(unsubUrl) {
+  const url = SITE + '/checkout?plan=formacion&codigo=NAVIDAD50&utm_source=correo&utm_medium=email&utm_campaign=navidad';
+  const precio = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4fb;border-radius:14px;margin:6px 0 18px;"><tr><td align="center" style="padding:20px 16px 18px;' + F + '">' +
+    '<div style="font-size:12px;letter-spacing:2px;color:#7c8090;font-weight:700;text-transform:uppercase;">Mentoría completa</div>' +
+    '<div style="margin-top:8px;"><span style="font-size:18px;color:#a3a7b4;text-decoration:line-through;font-weight:600;">$600</span>&nbsp;&nbsp;<span style="font-size:40px;line-height:46px;color:#14161f;font-weight:800;letter-spacing:-1px;">$300</span></div>' +
+    '<div style="font-size:12.5px;color:#7c8090;margin-top:4px;">Pago único · válido hasta el 31 de diciembre</div></td></tr></table>';
+  return page({ art: 'lanz', big: true, unsub: true, unsubUrl,
+    eyebrow: 'Navidad y fin de año', title: '50% de descuento<br>en la Mentoría', sub: 'Solo este mes: de $600 a $300. Cierra el año con un plan claro para operar.',
+    body: p('Para cerrar el año queremos que más personas entren a la Mentoría. Por eso, ' + b('solo hasta el 31 de diciembre') + ', la dejamos a ' + hl('mitad de precio') + '.', true) + precio +
+      h2('Lo que incluye') + bl(['Todas las clases grabadas de la academia, a tu ritmo.', '3 sesiones 1-1 conmigo para revisar tu operativa.', '3 meses de en vivos dentro de la plataforma.', 'Indicador Kairus en TradingView por 3 meses.', 'Acceso a la comunidad privada en Discord.']) +
+      p('El descuento ya viene aplicado al tocar el botón. Si prefieres, también puedes escribir el código ' + b('NAVIDAD50') + ' al pagar.', true),
+    cta: 'Quiero la Mentoría a $300', url, note: 'Oferta válida hasta el 31 de diciembre a las 11:59 pm (hora Ecuador). Una vez por persona.',
+    foot: 'Recibes este correo porque tienes una cuenta en Mr Katana FX. Si no quieres recibir promociones, toca Darme de baja.' });
+}
+
+module.exports = { page, launch, navidad, p, bl, box, h2, b, hl, esc, SITE };

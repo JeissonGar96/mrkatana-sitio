@@ -19,9 +19,10 @@ function fdate(d) { return new Date(d).toLocaleDateString('es-ES', { day: 'numer
 const money = n => '$' + (Math.round(Number(n) * 100) / 100).toLocaleString('en-US');
 const r2 = n => Math.round(Number(n) * 100) / 100;
 
-async function mail(to, subject, html) {
+async function mail(to, subject, html, v) {
   const key = subject.indexOf('Tu cuota') === 0 ? 'cuo' : 'cuof';
   if (!process.env.RESEND_API_KEY || !to || !(await require('./_mails').on(null, key))) return false;
+  if (v) { const o = (await require('./_mails').apply(null, key, [{ subject, html }], () => v))[0]; subject = o.subject; html = o.html; } // versión editada en Admin > Correos
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [to], subject,
@@ -252,7 +253,7 @@ async function cron(h) {
         title: 'Tu cuota ' + n + ' de ' + N + ' es el<br>' + fdate(nx), sub: 'Se cobra sola con tu tarjeta guardada.',
         body: M.p(name + ', este es el detalle de tu próxima cuota:') + M.box([['Programa', prog], ['Cuota', n + ' de ' + N], ['Fecha', fdate(nx)], ['Monto', money(it.amount) + ' USD']]) +
           M.p('No tienes que hacer nada. Si quieres usar otra tarjeta, cámbiala en Ajustes, Membresía y pagos.'),
-        cta: 'Ver mi membresía', url: SITE + '/app/perfil' }));
+        cta: 'Ver mi membresía', url: SITE + '/app/perfil' }), { nombre: name, programa: prog, cuota: n + ' de ' + N, fecha: fdate(nx), monto: money(it.amount) + ' USD' });
       if (ok) { out.pp_reminded++; await sb.from('pay_plans').update({ reminded_for: pp.next_due }).eq('id', pp.id); }
       await require('./_notif').add(sb, { user_id: pp.user_id, kind: 'pay', link: 'perfil', dedupe: 'ppr:' + pp.id + ':' + n,
         title: 'Tu cuota ' + n + ' de ' + N + ' es el ' + fdate(nx), body: 'Se cobran ' + money(it.amount) + ' USD con tu tarjeta guardada.' }).catch(() => {});
@@ -274,7 +275,7 @@ async function cron(h) {
       title: 'No pudimos cobrar<br>tu cuota ' + n + ' de ' + N, sub: 'Tu banco no aprobó el pago.',
       body: M.p(name + ', intentamos cobrar ' + M.b(money(it.amount) + ' USD') + ' (cuota ' + n + ' de ' + N + ' de ' + prog + '), pero tu banco no lo aprobó.') +
         M.p(late ? 'Escríbenos por WhatsApp para ponernos al día con tu plan de pago.' : 'Lo intentaremos de nuevo en 2 días. Si quieres usar otra tarjeta, cámbiala en Ajustes, Membresía y pagos.'),
-      cta: late ? 'Escribir por WhatsApp' : 'Ver mi membresía', url: late ? 'https://wa.me/593995014247' : SITE + '/app/perfil' }));
+      cta: late ? 'Escribir por WhatsApp' : 'Ver mi membresía', url: late ? 'https://wa.me/593995014247' : SITE + '/app/perfil' }), { nombre: name, programa: prog, cuota: n + ' de ' + N, monto: money(it.amount) + ' USD', siguiente: late ? 'Escríbenos por WhatsApp para ponernos al día con tu plan de pago.' : 'Lo intentaremos de nuevo en 2 días. Si quieres usar otra tarjeta, cámbiala en Ajustes, Membresía y pagos.' });
   }
   return out;
 }

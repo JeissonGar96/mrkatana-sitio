@@ -52,6 +52,7 @@ const AUTO = [
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta gratis<br>te está esperando', body: P('Hola, hace un mes te dejamos una cuenta gratis en la nueva plataforma de Mr Katana. Solo falta que crees tu contraseña para empezar a usar el journal automático, el ranking con premios y el calendario económico.', true), cta: 'Crear mi contraseña', url: SITE + '/login', note: 'Toma menos de un minuto.' }) },
   { key: 'wixw', name: 'Tu cuenta se cerrará', when: 'Contactos de Wix, a los 53 días sin entrar', subject: 'Tu cuenta de Mr Katana se cerrará el 26 dic',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta se cerrará<br>por inactividad', body: P('Hola, hace casi 2 meses te dejamos una cuenta gratis en la nueva plataforma de Mr Katana, pero todavía no has entrado. Si no la activas, la cerraremos el ' + B('26 dic') + ' y borraremos tus datos.', true) + P('Si quieres conservarla, solo crea tu contraseña. Toma menos de un minuto.', true), cta: 'Crear mi contraseña', url: SITE + '/login' }) },
+  { key: 'navidad', name: 'Promo Navidad 50%', when: 'Campaña: la envías tú desde Avisos', subject: 'Última promoción: la Mentoría a $300 por Navidad', campaign: true, sample: () => M.navidad('#') },
   { key: 'launch', name: 'Lanzamiento de la plataforma', when: 'Una sola vez (ya se envió)', subject: 'Ya abrimos tu nueva plataforma de trading', done: true, sample: () => M.launch('users') },
   { key: 'wix', name: 'Contactos antiguos de Wix', when: 'Una sola vez (ya se envió)', subject: 'Actualizamos nuestra página: tu cuenta gratis ya está lista', done: true, sample: () => M.launch('wix', '#', 'correo@ejemplo.com') }
 ];
@@ -96,6 +97,19 @@ async function resend(batch) {
   const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   return r && r.ok ? batch.length : 0;
 }
+// Promo Navidad (NAVIDAD50): registrados sin clases activas, sin bajas ni "Avisos de Mr Katana" apagado.
+// Los ya enviados se guardan en site_settings id 7 (theme.navidad), así nadie la recibe dos veces.
+async function navidadList(sb) {
+  const off = new Set(((((await sb.from('site_settings').select('theme').eq('id', 6).maybeSingle()).data || {}).theme || {}).bajas || []).map(e => String(e).toLowerCase()));
+  const st = ((await sb.from('site_settings').select('theme').eq('id', 7).maybeSingle()).data || {}).theme || {};
+  const noNews = new Set(((await sb.from('user_settings').select('id, notify_news').eq('notify_news', false)).data || []).map(s => s.id));
+  const now = Date.now(), seen = new Set();
+  const pr = (await sb.from('profiles').select('id, email, full_name, role, membership_end').order('created_at')).data || [];
+  const all = pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff' && !noNews.has(p.id) && !(p.membership_end && new Date(p.membership_end).getTime() > now))
+    .map(p => ({ e: p.email.trim().toLowerCase(), n: String(p.full_name || '').trim() })).filter(p => !off.has(p.e) && !seen.has(p.e) && seen.add(p.e));
+  return { all, done: new Set(st.navidad || []), st };
+}
+const budget = async sb => Math.max(0, CAP - await sentToday(sb));
 const sentToday = async sb => ((await sb.from('mail_stats').select('sent').eq('key', 'd:' + today()).maybeSingle()).data || {}).sent || 0;
 
 // Envía lo que esté en la cola de un correo, sin pasar el cupo del día
@@ -142,9 +156,11 @@ const FIELDS = ['name', 'subject', 'html', 'aud', 'mode', 'run_at', 'wd', 'hr'];
 async function list(sb) {
   const st = {}; ((await sb.from('mail_stats').select('key, sent, last_at')).data || []).forEach(s => { st[s.key] = s; });
   const cu = (await sb.from('mail_custom').select('id, name, subject, html, aud, mode, run_at, wd, hr, active, done, sent, last_at, queue').order('created_at', { ascending: false })).data || [];
+  const nv = await navidadList(sb);
   return {
-    today: (st['d:' + today()] || {}).sent || 0, cap: DAY,
-    auto: AUTO.map(a => ({ key: a.key, name: a.name, when: a.when, active: !a.done, sent: (st[a.key] || {}).sent || 0, last: (st[a.key] || {}).last_at || null })),
+    today: (st['d:' + today()] || {}).sent || 0, cap: DAY, left: Math.max(0, CAP - ((st['d:' + today()] || {}).sent || 0)),
+    campaigns: [{ key: 'navidad', name: 'Promo Navidad 50%', sub: 'Mentoría a $300 con el código NAVIDAD50, hasta el 31 de diciembre', total: nv.all.length, sent: nv.all.filter(p => nv.done.has(p.e)).length, last: nv.st.navidad_at || null }],
+    auto: AUTO.filter(a => !a.campaign).map(a => ({ key: a.key, name: a.name, when: a.when, active: !a.done, campaign: !!a.campaign, sent: (st[a.key] || {}).sent || 0, last: (st[a.key] || {}).last_at || null })),
     custom: cu.map(c => Object.assign({}, c, { queue: undefined, pending: (c.queue || []).length }))
   };
 }
@@ -164,6 +180,16 @@ async function api(req, res) {
   if (act === 'preview') {
     const a = AUTO.find(x => x.key === body.key); if (!a) return res.status(404).json({ error: 'no' });
     return res.status(200).json({ name: a.name, subject: a.subject, html: a.sample() });
+  }
+  if (act === 'who') {
+    const left = await budget(sb);
+    if (body.key === 'navidad') {
+      const nv = await navidadList(sb); let i = 0;
+      const rows = nv.all.map(p => { if (nv.done.has(p.e)) return Object.assign(p, { s: 0 }); const d = i < left ? 1 : 2 + Math.floor((i - left) / CAP); i++; return Object.assign(p, { s: d }); });
+      return res.status(200).json({ list: rows, sent: nv.done.size, at: nv.st.navidad_at || null, today: Math.min(left, rows.filter(r => r.s).length) });
+    }
+    const rows = await audience(sb, body.aud || 'all');
+    return res.status(200).json({ list: rows.map((p, i) => ({ e: p.e, n: p.n, s: i < left ? 1 : 2 + Math.floor((i - left) / CAP) })), sent: 0, today: Math.min(left, rows.length) });
   }
   if (act === 'count') return res.status(200).json({ n: (await audience(sb, body.aud || 'all')).length });
   if (act === 'test') {
@@ -187,4 +213,4 @@ async function api(req, res) {
   return res.status(200).json({ ok: true, list: await list(sb) });
 }
 
-module.exports = { bump, api, tick, AUTO };
+module.exports = { bump, api, tick, AUTO, navidadList, budget };

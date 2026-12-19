@@ -7779,6 +7779,11 @@ function _mlCss() {
     '.ml-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;}.ml-acts .ml-b{flex:1;min-width:140px;padding:12px;}' +
     '.ml-empty{font-size:.82rem;color:var(--c-muted);padding:18px 0 6px;border-top:1px solid var(--k-line);}' +
     '.ml-pv .mk-modal-box{max-width:680px;padding:20px;}.ml-pv h4{margin:0 40px 4px 0;font-size:.95rem;}.ml-pv p{margin:0 0 14px;font-size:.78rem;color:var(--c-muted);}' +
+    '.ml-cp{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--k-line);margin-top:10px;}.ml-cp b{display:block;font-size:.95rem;}.ml-cp small{color:var(--c-muted);font-size:.76rem;}' +
+    '.ml-cpb{display:flex;gap:8px;flex-wrap:wrap;}.ml-cpn{font-size:.82rem;color:var(--c-text2);margin:12px 0 0;}.ml-cpn b{color:var(--c-text);}' +
+    '.ml-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:var(--c-muted);margin:0 0 12px;}.ml-sum b{color:var(--c-text);}' +
+    '.ml-wl{max-height:55vh;overflow-y:auto;border-top:1px solid var(--k-line);}.ml-wr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--k-line);font-size:.8rem;}' +
+    '.ml-wr b{display:block;font-weight:600;}.ml-wr small{color:var(--c-muted);font-size:.74rem;word-break:break-all;}.ml-wr span{color:var(--c-text2);white-space:nowrap;}.ml-wr.off{opacity:.55;}' +
     '@media(max-width:640px){.ml-r{grid-template-columns:minmax(0,1fr) 52px 54px;}.ml-r .ml-last{display:none;}.ml-card{padding:18px;}.ml-fr{height:480px;}}';
   document.head.appendChild(st);
 }
@@ -7823,6 +7828,11 @@ function _mlDraw() {
     '<div class="ml-card"><div class="ml-t">Hoy</div><div class="ml-q"><b>' + (d.today || 0) + '</b> de ' + (d.cap || 100) + ' correos enviados</div>' +
     '<div class="ml-bar"><i style="width:' + pct + '%"></i></div>' +
     '<div class="ml-note" style="margin:10px 0 0;">El plan gratis permite ' + (d.cap || 100) + ' correos al día. Si un envío es más grande, sigue solo al día siguiente.</div></div>' +
+    (d.campaigns || []).map(function(c) { var left = c.total - c.sent, hoy = Math.min(left, d.left == null ? 90 : d.left);
+      return '<div class="ml-card"><div class="ml-t">Campaña</div><div class="ml-cp"><div><b>' + _mlEsc(c.name) + '</b><small>' + _mlEsc(c.sub) + '</small></div>' +
+        '<div class="ml-cpb"><button class="ml-b o" onclick="_mlView(\'' + c.key + '\')">Ver diseño</button><button class="ml-b o" onclick="_mlWho({key:\'' + c.key + '\'},\'A quién le llega\')">A quién le llega</button></div></div>' +
+        '<div class="ml-cpn"><b>' + c.sent + '</b> de ' + c.total + ' enviados' + (left > 0 ? ' · hoy pueden salir <b>' + hoy + '</b>' + (left > hoy ? ', el resto mañana' : '') : ' · ya les llegó a todos') + '</div>' +
+        '<div class="ml-acts" style="margin-top:14px;"><button class="ml-b o" onclick="_mlPromo(true,this)">Enviarme una prueba</button>' + (left > 0 ? '<button class="ml-b"' + (hoy ? '' : ' disabled') + ' onclick="_mlPromo(false,this)">' + (hoy ? 'Enviar los de hoy (' + hoy + ')' : 'Cupo de hoy lleno') + '</button>' : '') + '</div></div>'; }).join('') +
     '<div class="ml-card"><div class="ml-hd"><div><div class="ml-t">Tus correos</div><p>Pega el diseño, elige a quién y cuándo, y se envía solo.</p></div>' +
     '<button class="ml-b" onclick="_mlNew()">Nuevo correo</button></div>' +
     ((d.custom || []).length ? head + d.custom.map(function(c, i) { var s = _mlState(c);
@@ -7838,6 +7848,33 @@ function _mlModal(title, sub, html) {
   md.querySelector('iframe').srcdoc = html;
   md.addEventListener('click', function(e) { if (e.target === md || e.target.classList.contains('mk-modal-x')) md.remove(); });
   document.body.appendChild(md);
+}
+var ML_DAY = ['Enviado', 'Hoy', 'Mañana'];
+function _mlDayTxt(s) { return s < 3 ? ML_DAY[s] : 'En ' + (s - 1) + ' días'; }
+function _mlWho(q, title) {
+  var md = document.createElement('div'); md.className = 'mk-modal ml-pv';
+  md.innerHTML = '<div class="mk-modal-box" role="dialog" aria-modal="true"><button class="mk-modal-x" aria-label="Cerrar">×</button><h4>' + _mlEsc(title) + '</h4><div id="ml-who"><div class="mk-skel" style="height:120px;border-radius:12px;"></div></div></div>';
+  md.addEventListener('click', function(e) { if (e.target === md || e.target.classList.contains('mk-modal-x')) md.remove(); });
+  document.body.appendChild(md);
+  _mlApi(Object.assign({ act: 'who' }, q)).then(function(r) {
+    var by = {}; r.list.forEach(function(p) { by[p.s] = (by[p.s] || 0) + 1; });
+    var sum = Object.keys(by).sort(function(a, b) { return a - b; }).map(function(s) { return '<span><b>' + by[s] + '</b> ' + _mlDayTxt(+s).toLowerCase() + '</span>'; }).join('');
+    md.querySelector('#ml-who').innerHTML = '<p>' + r.list.length + ' personas en total. Nadie lo recibe dos veces: cada día salen los que faltan, hasta 90 al día.</p>' +
+      '<div class="ml-sum">' + sum + '</div><div class="ml-wl">' + r.list.map(function(p) {
+        return '<div class="ml-wr' + (p.s === 0 ? ' off' : '') + '"><div><b>' + _mlEsc(p.n || p.e.split('@')[0]) + '</b><small>' + _mlEsc(p.e) + '</small></div><span>' + _mlDayTxt(p.s) + '</span></div>'; }).join('') + '</div>';
+  }).catch(function() { md.querySelector('#ml-who').innerHTML = '<p>No se pudo cargar la lista.</p>'; });
+}
+async function _mlPromo(test, btn) {
+  if (!test && !confirm('Se envía la promo a los que salen hoy. Los demás salen mañana desde aquí. ¿Enviar?')) return;
+  btn.disabled = true;
+  try {
+    var h = await _authHeader(); h['Content-Type'] = 'application/json';
+    var r = await fetch('/api/notify-live?launch=1', { method: 'POST', headers: h, body: JSON.stringify({ promo: true, test: !!test }) });
+    var j = await r.json();
+    if (!r.ok) throw 0;
+    tst(test ? 'Te enviamos una prueba a tu correo' : 'Enviados ' + (j.sent || 0) + '. Faltan ' + (j.left || 0) + '.');
+  } catch (e) { tst('No se pudo enviar. Intenta de nuevo.', true); }
+  btn.disabled = false; if (!test) rAdmMails();
 }
 function _mlView(key) {
   _mlApi({ act: 'preview', key: key }).then(function(r) { _mlModal(r.name, 'Asunto: ' + r.subject, r.html); }).catch(function() { tst('No se pudo abrir la vista previa', true); });
@@ -7869,6 +7906,7 @@ function _mlEditor() {
     '<label class="ml-l">Diseño (pega aquí el HTML)</label><textarea id="ml-html" class="ml-in" oninput="_mlPrev()" placeholder="<html>...</html>">' + _mlEsc(e.html) + '</textarea>' +
     '<div class="ml-note">Escribe <code>{{nombre}}</code> donde quieras el nombre de la persona. El link para darse de baja se agrega solo al final.</div>' +
     '<label class="ml-l">Para</label>' + _mlSeg(ML_AUD, 'aud') +
+    '<button class="ml-lk" style="margin:-6px 0 14px;" onclick="_mlWho({aud:_ml.ed.aud},\'A quién le llega\')">Ver a quién le llega</button>' +
     '<label class="ml-l">Cuándo</label>' + _mlSeg(ML_WHEN, 'mode') + when +
     '<div class="ml-acts"><button class="ml-b o" onclick="_mlSave(\'test\',this)">Enviarme una prueba</button>' +
     '<button class="ml-b o" onclick="_mlSave(\'draft\',this)">Guardar</button>' +

@@ -6717,7 +6717,7 @@ async function _fetchAllStudents() {
       return [];
     }
   }
-  var r = await sb.from('profiles').select('id, full_name, email, role, plan, live_plan, live_end, membership_start, membership_end, avatar_url, created_at, discord_id').order('created_at',{ascending:false});
+  var r = await sb.from('profiles').select('id, full_name, email, role, plan, live_plan, live_end, membership_start, membership_end, avatar_url, created_at, discord_id, country, phone, phone_prefix').order('created_at',{ascending:false});
   return r.data || [];
 }
 
@@ -12400,6 +12400,7 @@ function toggleCalExplain(id) {
 </script>
 <script src="/js/journal.js"></script>
 <script src="/js/admin-res.js"></script>
+<script src="/js/admin-al.js"></script>
 <script src="/js/tour.js"></script>
 </body>
 </html>

@@ -7965,21 +7965,21 @@ function _mlAuto(key) {
     var stat = function(n, l) { return '<div class="ml-stat"><b>' + n + '</b><span>' + l + '</span></div>'; };
     md.querySelector('#ml-au').innerHTML = '<div class="ml-mh"><h4>' + _mlEsc(a.name) + '</h4>' +
       (a.done ? '' : '<label class="ml-mt">' + (a.paused ? 'Pausado' : 'Activo') + '<button class="aj2-t' + (a.paused ? '' : ' on') + '" data-t aria-label="Activar o pausar"></button></label>') + '</div>' +
-      '<div class="ml-seg ml-tabs"><button class="' + (tab === 'res' ? 'on' : '') + '" data-tab="res">Resumen</button><button class="' + (tab === 'dis' ? 'on' : '') + '" data-tab="dis">Diseño</button>' + (a.done ? '' : '<button class="' + (tab === 'ed' ? 'on' : '') + '" data-tab="ed">Editar</button>') + '</div>' +
-      (tab === 'ed' ? '<div id="ml-ed"><div class="mk-skel" style="height:140px;border-radius:12px;"></div></div>' : tab === 'dis' ? '<p>Asunto: ' + _mlEsc(prev ? prev.subject : '') + '</p><iframe class="ml-fr" sandbox=""></iframe>' :
+      '<div class="ml-seg ml-tabs"><button class="' + (tab === 'res' ? 'on' : '') + '" data-tab="res">Resumen</button><button class="' + (tab === 'dis' ? 'on' : '') + '" data-tab="dis">Diseño</button></div>' +
+      (tab === 'dis' && !a.done ? '<div id="ml-ed"><div class="mk-skel" style="height:140px;border-radius:12px;"></div></div>' : tab === 'dis' ? '<p>Asunto: ' + _mlEsc(prev ? prev.subject : '') + '</p><iframe class="ml-fr" sandbox=""></iframe>' :
       '<div class="ml-stats">' + stat((row.sent || 0).toLocaleString('es'), 'Enviados en total') + stat(m30, 'Últimos 30 días') + stat(_mlAgo(row.last), 'Último envío') + '</div>' +
       '<div class="ml-kv"><span>Cuándo</span><div>' + _mlEsc(a.when) + '</div><span>A quién</span><div>' + _mlEsc(a.who) + '</div></div>' +
       '<div class="ml-t">Se le envió a</div>' +
       (a.log.length ? '<div class="ml-wl">' + a.log.map(function(x) { return '<div class="ml-wr"><div><b>' + _mlEsc(x.n || x.e.split('@')[0]) + '</b><small>' + _mlEsc(x.e) + '</small></div><span>' + fd(x.at) + '</span></div>'; }).join('') + '</div>'
         : '<p>Todavía no hay envíos registrados. El historial empezó el 19 de diciembre.</p>'));
-    if (tab === 'dis' && prev) md.querySelector('iframe').srcdoc = prev.html;
-    if (tab === 'ed') _mlApi({ act: 'tpl_get', key: key }).then(function(o) {
+    if (tab === 'dis' && a.done && prev) md.querySelector('iframe').srcdoc = prev.html;
+    if (tab === 'dis' && !a.done) _mlApi({ act: 'tpl_get', key: key }).then(function(o) {
       var box = md.querySelector('#ml-ed'); if (!box) return;
       _mlTplForm(box, o, function(v) { return _mlApi(Object.assign({ act: 'tpl_save', key: key }, v)).then(function(r) { _ml.d = r.list || _ml.d; prev = null; _mlDraw(); if (v.reset) draw(a); }); });
     }).catch(function() { var box = md.querySelector('#ml-ed'); if (box) box.innerHTML = '<p>No se pudo cargar.</p>'; });
     md.querySelectorAll('[data-tab]').forEach(function(b) { b.onclick = function() {
       tab = b.dataset.tab;
-      if (tab === 'dis' && !prev) return _mlApi({ act: 'preview', key: key }).then(function(r) { prev = r; draw(a); }).catch(function() { tst('No se pudo abrir el diseño', true); });
+      if (tab === 'dis' && a.done && !prev) return _mlApi({ act: 'preview', key: key }).then(function(r) { prev = r; draw(a); }).catch(function() { tst('No se pudo abrir el diseño', true); });
       draw(a); }; });
     var t = md.querySelector('[data-t]');
     if (t) t.onclick = function() {

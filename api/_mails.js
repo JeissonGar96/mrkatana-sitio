@@ -162,6 +162,23 @@ async function nvBudget(sb, cfg) {
   const { count } = await sb.from('mail_log').select('id', { count: 'exact', head: true }).eq('key', 'navidad').gte('sent_at', start);
   return Math.max(0, Math.min(await budget(sb), cfg.perDay - (count || 0)));
 }
+// Promo sola: después del primer envío manual (navidad_at), cada día desde las 9 AM Ecuador salen los que faltan (tope diario), hasta el 31 de diciembre
+const NV_END = Date.parse('2027-01-01T04:59:59Z');
+async function nvAuto(sb) {
+  if (Date.now() > NV_END || new Date(Date.now() + EC).getUTCHours() < 9 || !(await on(sb, 'navidad'))) return 0;
+  const nv = await navidadList(sb);
+  if (!nv.st.navidad_at) return 0;
+  const cfg = nvCfg(nv.st), left = nv.all.map(p => p.e).filter(e => !nv.done.has(e));
+  if (!left.length) return 0;
+  const take = left.slice(0, await nvBudget(sb, cfg));
+  const sent = take.length ? await resend(take.map(e => Object.assign({ from: FROM, to: [e], headers: { 'List-Unsubscribe': '<' + bajaUrl(e) + '>' } }, nvMail(cfg, e, bajaUrl(e))))) : 0;
+  if (!sent) return 0;
+  const st = ((await sb.from('site_settings').select('theme').eq('id', 7).maybeSingle()).data || {}).theme || {}, done = new Set(st.navidad || []);
+  take.forEach(e => done.add(e));
+  await sb.from('site_settings').upsert({ id: 7, theme: Object.assign({}, st, { navidad: [...done], navidad_at: new Date().toISOString() }), updated_at: new Date().toISOString() });
+  await bump(sb, 'navidad', sent, take);
+  return sent;
+}
 const sentToday = async sb => ((await sb.from('mail_stats').select('sent').eq('key', 'd:' + today()).maybeSingle()).data || {}).sent || 0;
 
 // Envía lo que esté en la cola de un correo, sin pasar el cupo del día
@@ -179,8 +196,9 @@ async function drain(sb, c, budget) {
 }
 
 async function tick(sb) {
+  const nvSent = await nvAuto(sb).catch(() => 0);
   const rows = (await sb.from('mail_custom').select('*').eq('active', true)).data || [];
-  if (!rows.length) return 0;
+  if (!rows.length) return nvSent;
   let budget = CAP - await sentToday(sb), out = 0;
   const now = new Date(), ec = new Date(now.getTime() + EC), day = today();
   for (const c of rows) {
@@ -201,7 +219,7 @@ async function tick(sb) {
     }
     const s = await drain(sb, c, budget); budget -= s; out += s;
   }
-  return out;
+  return out + nvSent;
 }
 
 const FIELDS = ['name', 'subject', 'html', 'aud', 'mode', 'run_at', 'wd', 'hr'];
@@ -211,7 +229,7 @@ async function list(sb) {
   const nv = await navidadList(sb), nc = nvCfg(nv.st);
   return {
     today: (st['d:' + today()] || {}).sent || 0, cap: DAY, left: Math.max(0, CAP - ((st['d:' + today()] || {}).sent || 0)),
-    campaigns: [{ key: 'navidad', name: 'Promo Navidad 50%', sub: 'Mentoría a $300 con el código NAVIDAD50, hasta el 31 de diciembre', total: nv.all.length, sent: nv.all.filter(p => nv.done.has(p.e)).length, last: nv.st.navidad_at || null, perDay: nc.perDay, hoy: await nvBudget(sb, nc), edited: !!nc.html }],
+    campaigns: [{ key: 'navidad', name: 'Promo Navidad 50%', sub: 'Mentoría a $300 con el código NAVIDAD50, hasta el 31 de diciembre', total: nv.all.length, sent: nv.all.filter(p => nv.done.has(p.e)).length, last: nv.st.navidad_at || null, perDay: nc.perDay, hoy: await nvBudget(sb, nc), edited: !!nc.html, auto: !!nv.st.navidad_at && Date.now() <= NV_END }],
     auto: AUTO.filter(a => !a.campaign).map(a => ({ key: a.key, name: a.name, when: a.when, active: !a.done && !(st[a.key] || {}).paused, campaign: !!a.campaign, edited: !!((st[a.key] || {}).html_tpl || (st[a.key] || {}).subject_tpl), sent: (st[a.key] || {}).sent || 0, last: (st[a.key] || {}).last_at || null })),
     custom: cu.map(c => Object.assign({}, c, { queue: undefined, pending: (c.queue || []).length }))
   };

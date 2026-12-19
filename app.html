@@ -7945,7 +7945,13 @@ function rAdmAvisos() {
     '<input type="file" accept=".csv,text/csv" class="av-in" onchange="_avWixFile(this)">' +
     '<div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="av-btn" style="flex:1;min-width:180px;background:none;border:1px solid var(--k-line);color:var(--c-text);" onclick="_avLaunch(true,this,1)">Enviarme una prueba</button>' +
     '<button class="av-btn" style="flex:1;min-width:180px;" onclick="_avLaunch(false,this,1)">Enviar a contactos antiguos</button></div>' +
-    '<div id="av-wres" style="font-size:.78rem;color:var(--c-muted);margin-top:10px;"></div></div>' : '');
+    '<div id="av-wres" style="font-size:.78rem;color:var(--c-muted);margin-top:10px;"></div></div>' +
+    '<div class="av-card" style="margin-top:16px;"><div class="av-t">Promo Navidad: 50% en la Mentoría</div>' +
+    '<div style="font-size:.84rem;color:var(--c-text2);line-height:1.5;margin-bottom:12px;">Le llega a los registrados que no tienen clases activas, con el código NAVIDAD50. Cada envío manda máximo 90 correos (límite diario de Resend). Si quedan pendientes, vuelve a tocar Enviar mañana y sigue con los que faltan.</div>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="av-btn" style="flex:1;min-width:180px;background:none;border:1px solid var(--k-line);color:var(--c-text);" onclick="_avPromo(true,this)">Enviarme una prueba</button>' +
+    '<button class="av-btn" style="flex:1;min-width:180px;" onclick="_avPromo(false,this)">Enviar (máx. 90 hoy)</button></div>' +
+    '<div id="av-pres" style="font-size:.78rem;color:var(--c-muted);margin-top:10px;"></div></div>' : '');
+  if (cProfile && cProfile.role === 'admin') _avPromo(null);
   _avDraw(); _avPrev(); _avList();
 }
 function _avDraw() {
@@ -8002,6 +8008,22 @@ async function _avLaunch(test, btn, wix) {
     else out.textContent = 'Enviado a ' + j.sent + ' de ' + j.total + ' personas.' + (j.created != null ? ' Cuentas creadas: ' + j.created + '.' : '');
   } catch (e) { out.textContent = 'No se pudo enviar.'; }
   btn.disabled = false;
+}
+async function _avPromo(test, btn) {
+  var out = document.getElementById('av-pres'); if (!out) return;
+  if (test === false && !confirm('¿Enviar la promo de Navidad? Se mandan máximo 90 correos ahora.')) return;
+  if (btn) btn.disabled = true; if (test !== null) out.textContent = 'Enviando...';
+  try {
+    var s = await sb.auth.getSession();
+    var tk = s.data && s.data.session && s.data.session.access_token;
+    var r = await fetch('/api/notify-live?launch=1', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify(test === null ? { promo: true, count: true } : { promo: true, test: !!test }) });
+    var j = await r.json().catch(function() { return {}; });
+    if (!r.ok) out.textContent = 'No se pudo enviar (' + (j.error || r.status) + ').';
+    else if (test === null) out.textContent = j.left ? 'Faltan ' + j.left + ' de ' + j.total + ' personas.' : 'Ya les llegó a las ' + j.total + ' personas.';
+    else if (j.test) out.textContent = j.sent ? 'Listo, revisa tu correo.' : 'No se pudo enviar la prueba.';
+    else out.textContent = 'Enviado a ' + j.sent + '. ' + (j.left ? 'Faltan ' + j.left + ': vuelve a tocar Enviar mañana.' : 'Ya les llegó a todos.');
+  } catch (e) { out.textContent = 'No se pudo enviar.'; }
+  if (btn) btn.disabled = false;
 }
 function _avSend() {
   var t = document.getElementById('av-ti').value.trim(), b = document.getElementById('av-bo').value.trim();

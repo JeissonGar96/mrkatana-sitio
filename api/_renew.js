@@ -19,9 +19,10 @@ const MAX_FAILS = 3;
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function fdate(d) { return new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' }); }
 
-async function mail(to, subject, html) {
+async function mail(to, subject, html, v) {
   const key = subject.indexOf('Tu renovación') === 0 ? 'ren' : 'renf';
   if (!process.env.RESEND_API_KEY || !to || !(await require('./_mails').on(null, key))) return false;
+  if (v) { const o = (await require('./_mails').apply(null, key, [{ subject, html }], () => v))[0]; subject = o.subject; html = o.html; } // versión editada en Admin > Correos
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [to], subject,
@@ -110,7 +111,7 @@ async function cron(h, req, res) {
       const ok = await mail(p.email, 'Tu renovación es el ' + fdate(nx), M.page({ art: 'ren', eyebrow: 'Tu membresía', title: 'Tu renovación es el<br>' + fdate(nx), sub: 'No tienes que hacer nada.',
         body: M.p(name + ', se renuevan ' + what + ' con tu tarjeta guardada:') + M.box([['Servicio', a.live && a.kairus ? 'En vivo y Kairus' : 'Clases en vivo'], ['Fecha', fdate(nx)], ['Monto', '$' + amt + ' USD']]) +
           M.p('Si prefieres no renovar, apágalo antes de esa fecha en Ajustes, Membresía y pagos.'),
-        cta: 'Ver mi membresía', url: SITE + '/app/perfil' }));
+        cta: 'Ver mi membresía', url: SITE + '/app/perfil' }), { nombre: name, fecha: fdate(nx), monto: '$' + amt + ' USD', servicio: a.live && a.kairus ? 'En vivo y Kairus' : 'Clases en vivo', que: what });
       if (ok) { out.reminded++; await sb.from('auto_renew').update({ reminded_for: a.next_charge_at }).eq('user_id', a.user_id); }
       await require('./_notif').add(sb, { user_id: a.user_id, kind: 'pay', link: 'perfil', dedupe: 'rnr:' + a.user_id + ':' + a.next_charge_at,
         title: 'Tu renovación es el ' + fdate(nx), body: 'Se cobran $' + amt + ' USD con tu tarjeta guardada. Puedes apagarla en Ajustes.' }).catch(() => {});
@@ -136,7 +137,7 @@ async function cron(h, req, res) {
       title: off ? 'No pudimos renovar<br>tu plan' : 'No pudimos cobrar<br>tu renovación', sub: 'Tu banco no aprobó el pago.',
       body: M.p(name + ', intentamos cobrar ' + M.b('$' + amt + ' USD') + ' para renovar ' + what + ', pero tu banco no lo aprobó.') +
         M.p(off ? 'Apagamos la renovación automática. Puedes renovar cuando quieras desde tu panel.' : 'Lo intentaremos de nuevo en 2 días. Si quieres, puedes renovar ahora con otra tarjeta desde tu panel.'),
-      cta: 'Renovar desde mi panel', url: SITE + '/app/sesiones', note: off ? '' : 'Después de 3 intentos se apaga la renovación automática.' }));
+      cta: 'Renovar desde mi panel', url: SITE + '/app/sesiones', note: off ? '' : 'Después de 3 intentos se apaga la renovación automática.' }), { nombre: name, monto: '$' + amt + ' USD', que: what, siguiente: off ? 'Apagamos la renovación automática. Puedes renovar cuando quieras desde tu panel.' : 'Lo intentaremos de nuevo en 2 días. Si quieres, puedes renovar ahora con otra tarjeta desde tu panel.' });
   }
   // Cuotas de los planes de pago (api/_payplan.js)
   try { Object.assign(out, await require('./_payplan').cron(h)); } catch (e) { out.pp_error = String(e.message || e).slice(0, 200); }

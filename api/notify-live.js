@@ -186,7 +186,7 @@ async function launchMail(req, res) {
 // Promo Navidad (50% Mentoría): a registrados sin clases activas, sin bajas ni "Novedades" apagado.
 // Resend gratis = 100 correos/día: cada envío manda máximo 90 y recuerda a quién ya le llegó (site_settings id 7).
 async function promoMail(sb, body, adminEmail, from, res) {
-  const subject = '50% en la Mentoría, solo hasta el 31 de diciembre';
+  const subject = 'Última promoción: la Mentoría a $300 por Navidad';
   const mail = to => ({ from, to: [to], subject, html: M.navidad(bajaUrl(to)), headers: { 'List-Unsubscribe': '<' + bajaUrl(to) + '>' } });
   const post = async batch => { const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null); return !!(r && r.ok); };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: adminEmail && await post([mail(adminEmail)]) ? 1 : 0 });

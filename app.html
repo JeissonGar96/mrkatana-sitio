@@ -2930,7 +2930,7 @@ function _renderSection(state) {
   if (_alay) _alay.classList.toggle('sec-dash', state.section === 'dash');
   if (_alay) _alay.classList.toggle('sec-admin', state.section === 'admin');
   if (_rpOn) _mkRenderRPanel(!_hasClasesAccess());
-  else if (state.section === 'admin' && cProfile && cProfile.role === 'admin') { if (_alay) _alay.classList.add('with-rp'); _mkRenderAdminRP(); }
+  // Admin usa todo el ancho: el Resumen reemplaza el panel derecho (anuncios + ventas por semana)
   var _q = document.getElementById('mk-q');
   if (_q) { _q.value = ''; _q.placeholder = state.section === 'admin' ? 'Buscar alumno por nombre o correo...' : 'Buscar clases, módulos o lecciones...'; }
   // Reset scroll to top on every section change
@@ -6668,9 +6668,7 @@ async function uploadAvatar(input) {
 // ── ADMIN ──
 function rAdmin() {
   var m = document.getElementById('amain');
-  m.innerHTML = '<div class="atit">Panel Admin</div><div class="asub">Gestiona alumnos, clases, sesiones y anuncios</div>' +
-    (cProfile && cProfile.role === 'admin' ? '<div class="mk-stats mk-stats4" id="adm-stats"></div>' : '');
-  if (cProfile && cProfile.role === 'admin') _mkAdminStats();
+  m.innerHTML = '<div class="atit">Panel Admin</div><div class="asub">Tus números, tus alumnos y todo lo de la página en un solo lugar</div>';
 
   if (cProfile && cProfile.role === 'staff') {
     sb.from('staff_permissions').select('*').eq('id', 1).single().then(function(r) {
@@ -6775,16 +6773,15 @@ function _buildAdminTabs() {
   tabs.className = 'admtabs-wrap';
   tabs.style.cssText = 'display:flex;gap:7px;margin-bottom:18px;overflow-x:auto;overflow-y:hidden;padding:6px 18px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pinch-zoom;overscroll-behavior-x:contain;overscroll-behavior-y:none;flex-wrap:nowrap;-ms-overflow-style:none;position:sticky;top:61px;z-index:9;background:linear-gradient(180deg,var(--c-bg) 92%,transparent);margin-left:-18px;margin-right:-18px;';
 
+  // Pestañas agrupadas: Comunicación (Avisos, Correos, Anuncios) y Sitio (Apariencia, Página de inicio) llevan sub-pestañas
   var allTabs = [
+    ['res','Resumen','__admin_only'],
     ['st','Alumnos','access_students'],
     ['1on1','Reuniones 1-1','access_students'],
-    ['avisos','Avisos','__admin_only'],
-    ['mails','Correos','__admin_only'],
-    ['codes','Planes', ['access_plans','access_discord','access_codes','access_payplans']],
+    ['codes','Planes y ventas', ['access_plans','access_discord','access_codes','access_payplans']],
     // ['roadmap','Roadmap','access_roadmap'], // oculto 2026-10-13: Plan de la semana retirado (datos se conservan)
-    ['ads','Anuncios','__admin_only'],
-    ['apar','Apariencia','__admin_only'],
-    ['home','Página de inicio','__admin_only']
+    ['com','Comunicación','__admin_only',[['avisos','Avisos'],['mails','Correos'],['ads','Anuncios']]],
+    ['sitio','Sitio','__admin_only',[['apar','Apariencia'],['home','Página de inicio']]]
   ];
   var visibleTabs = allTabs.filter(function(item) {
     var perm = item[2];
@@ -6809,11 +6806,16 @@ function _buildAdminTabs() {
     var div = document.createElement('div');
     div.id = 'a-'+item[0];
     if (i > 0) div.style.display = 'none';
+    if (item[3]) {
+      div.innerHTML = '<div class="wp-subtabs adm-sub">' + item[3].map(function(x, j){ return '<button class="wp-subtab-btn' + (j ? '' : ' active') + '" data-s="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        item[3].map(function(x, j){ return '<div id="a-' + x[0] + '"' + (j ? ' style="display:none"' : '') + '></div>'; }).join('');
+      div.querySelectorAll('.adm-sub button').forEach(function(b){ b.addEventListener('click', function(){ _admSub(item[0], b.getAttribute('data-s')); }); });
+    }
     m.appendChild(div);
   });
 
   var first = visibleTabs[0][0];
-  if (first==='cl') rAdmCl(); else if (first==='se') rAdmSe(); else if (first==='codes') rAdmCodes(); else if (first==='roadmap') rAdmRoadmap(); else if (first==='1on1') rAdm1on1(); else if (first==='pp') rAdmPP(); else rAdmSt();
+  if (first==='res') rAdmRes(); else if (first==='cl') rAdmCl(); else if (first==='se') rAdmSe(); else if (first==='codes') rAdmCodes(); else if (first==='roadmap') rAdmRoadmap(); else if (first==='1on1') rAdm1on1(); else if (first==='pp') rAdmPP(); else rAdmSt();
 }
 // ── PANEL DERECHO "Tu perfil" (solo Dashboard, pantallas anchas) ──
 // Íconos pequeños del rediseño
@@ -7126,9 +7128,9 @@ function _mkAdminTabByName(n) {
   for (var i = 0; i < btns.length; i++) if (btns[i].textContent === n) { btns[i].click(); return; }
 }
 function _mkAdminTab(k) {
+  var grp = { ads: 'Comunicación', avisos: 'Comunicación', mails: 'Comunicación', apar: 'Sitio', home: 'Sitio' }[k];
   var btns = document.querySelectorAll('.admtab');
-  var names = { ads: 'Anuncios', apar: 'Apariencia' };
-  for (var i = 0; i < btns.length; i++) if (btns[i].textContent === names[k]) { btns[i].click(); return; }
+  for (var i = 0; i < btns.length; i++) if (btns[i].textContent === grp) { btns[i].click(); _admSub(grp === 'Sitio' ? 'sitio' : 'com', k); return; }
 }
 // Dashboard: próxima sesión grupal y "Continuar viendo"
 function _mkRenderDashExtras(liveOnly, prof) {
@@ -7736,8 +7738,16 @@ function rAdmApar() {
 function swA(btn, sec) {
   document.querySelectorAll('.admtab').forEach(function(b){ b.classList.remove('on'); });
   btn.classList.add('on');
-  ['st','cl','se','codes','pp','roadmap','1on1','avisos','mails','ads','apar','home'].forEach(function(s){ var el=document.getElementById('a-'+s); if(el) el.style.display=s===sec?'block':'none'; });
-  if(sec==='pp') rAdmPP(); else if(sec==='avisos') rAdmAvisos(); else if(sec==='mails') rAdmMails(); else if(sec==='ads') rAdmAds(); else if(sec==='apar') rAdmApar(); else if(sec==='home') rAdmHome(); else if(sec==='cl') rAdmCl(); else if(sec==='se') rAdmSe(); else if(sec==='codes') rAdmCodes(); else if(sec==='roadmap') rAdmRoadmap(); else if(sec==='1on1') rAdm1on1(); else rAdmSt();
+  ['res','st','cl','se','codes','pp','roadmap','1on1','com','sitio'].forEach(function(s){ var el=document.getElementById('a-'+s); if(el) el.style.display=s===sec?'block':'none'; });
+  if(sec==='com'||sec==='sitio'){ var g=document.getElementById('a-'+sec), on=g&&g.querySelector('.adm-sub .active'); if(on) _admSub(sec, on.getAttribute('data-s')); return; }
+  if(sec==='res') rAdmRes(); else if(sec==='pp') rAdmPP(); else if(sec==='avisos') rAdmAvisos(); else if(sec==='mails') rAdmMails(); else if(sec==='ads') rAdmAds(); else if(sec==='apar') rAdmApar(); else if(sec==='home') rAdmHome(); else if(sec==='cl') rAdmCl(); else if(sec==='se') rAdmSe(); else if(sec==='codes') rAdmCodes(); else if(sec==='roadmap') rAdmRoadmap(); else if(sec==='1on1') rAdm1on1(); else rAdmSt();
+}
+// Sub-pestañas de Comunicación y Sitio
+function _admSub(grp, sec) {
+  var g = document.getElementById('a-' + grp); if (!g) return;
+  if (typeof _rsCss === 'function') _rsCss();
+  g.querySelectorAll('.adm-sub button').forEach(function(b){ var on = b.getAttribute('data-s') === sec; b.classList.toggle('active', on); var el = document.getElementById('a-' + b.getAttribute('data-s')); if (el) el.style.display = on ? 'block' : 'none'; });
+  if(sec==='avisos') rAdmAvisos(); else if(sec==='mails') rAdmMails(); else if(sec==='ads') rAdmAds(); else if(sec==='apar') rAdmApar(); else if(sec==='home') rAdmHome();
 }
 // ── CORREOS (Admin → Correos): ver los automáticos, cuántas veces salieron y crear correos propios pegando el HTML ──
 var _ml = { d: null, ed: null };
@@ -12352,6 +12362,7 @@ function toggleCalExplain(id) {
 
 </script>
 <script src="/js/journal.js"></script>
+<script src="/js/admin-res.js"></script>
 <script src="/js/tour.js"></script>
 </body>
 </html>

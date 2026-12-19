@@ -7860,7 +7860,7 @@ function _mlDraw() {
     (d.campaigns || []).map(function(c) { var left = c.total - c.sent, hoy = Math.min(left, c.hoy != null ? c.hoy : (d.left == null ? 90 : d.left));
       return '<div class="ml-card"><div class="ml-t">Campaña</div><div class="ml-cp"><div><b>' + _mlEsc(c.name) + '</b><small>' + _mlEsc(c.sub) + '</small></div>' +
         '<div class="ml-cpb"><button class="ml-b o" onclick="_mlNvEdit()">Editar</button><button class="ml-b o" onclick="_mlView(\'' + c.key + '\')">Ver diseño</button><button class="ml-b o" onclick="_mlWho({key:\'' + c.key + '\'},\'A quién le llega\')">A quién le llega</button></div></div>' +
-        '<div class="ml-cpn"><b>' + c.sent + '</b> de ' + c.total + ' enviados' + (left > 0 ? ' · hoy pueden salir <b>' + hoy + '</b>' + (left > hoy ? ', el resto en los próximos días' : '') : ' · ya les llegó a todos') + (c.perDay ? ' · salen ' + c.perDay + ' por día' : '') + '</div>' +
+        '<div class="ml-cpn"><b>' + c.sent + '</b> de ' + c.total + ' enviados' + (left > 0 ? ' · hoy pueden salir <b>' + hoy + '</b>' + (left > hoy ? ', el resto en los próximos días' : '') : ' · ya les llegó a todos') + (c.perDay ? ' · salen ' + c.perDay + ' por día' : '') + (c.auto && left > 0 ? ' · los que faltan se envían solos cada día a las 9 AM' : '') + '</div>' +
         '<div class="ml-acts" style="margin-top:14px;"><button class="ml-b o" onclick="_mlPromo(true,this)">Enviarme una prueba</button>' + (left > 0 ? '<button class="ml-b"' + (hoy ? '' : ' disabled') + ' onclick="_mlPromo(false,this)">' + (hoy ? 'Enviar los de hoy (' + hoy + ')' : 'Cupo de hoy lleno') + '</button>' : '') + '</div></div>'; }).join('') +
     sec('Tus correos', 'Pega el diseño, elige a quién y cuándo, y se envía solo.', '<button class="ml-b" onclick="_mlNew()">Nuevo correo</button>') +
     ((d.custom || []).length ? list(d.custom.map(function(c, i) { var s = _mlState(c);
@@ -7909,7 +7909,7 @@ function _mlWho(q, title) {
   }).catch(function() { md.querySelector('#ml-who').innerHTML = '<p>No se pudo cargar la lista.</p>'; });
 }
 async function _mlPromo(test, btn) {
-  if (!test && !confirm('Se envía la promo a los que salen hoy. Los demás salen mañana desde aquí. ¿Enviar?')) return;
+  if (!test && !confirm('Se envía la promo a los que salen hoy. Los que falten se envían solos cada día a las 9 AM, hasta terminar. ¿Enviar?')) return;
   btn.disabled = true;
   try {
     var h = await _authHeader(); h['Content-Type'] = 'application/json';

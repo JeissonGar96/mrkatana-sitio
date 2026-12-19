@@ -7781,6 +7781,20 @@ function _mlCss() {
     '.ml-pv .mk-modal-box{max-width:680px;padding:20px;}.ml-pv h4{margin:0 40px 4px 0;font-size:.95rem;}.ml-pv p{margin:0 0 14px;font-size:.78rem;color:var(--c-muted);}' +
     '.ml-cp{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--k-line);margin-top:10px;}.ml-cp b{display:block;font-size:.95rem;}.ml-cp small{color:var(--c-muted);font-size:.76rem;}' +
     '.ml-cpb{display:flex;gap:8px;flex-wrap:wrap;}.ml-cpn{font-size:.82rem;color:var(--c-text2);margin:12px 0 0;}.ml-cpn b{color:var(--c-text);}' +
+    '.ml-sec{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:26px 2px 12px;}.ml-st{font-size:1rem;font-weight:700;color:var(--c-text);}.ml-ss{font-size:.8rem;color:var(--c-muted);margin-top:3px;}' +
+    '.ml-list{background:var(--c-card);border:1px solid var(--k-line);border-radius:18px;box-shadow:var(--k-sh);overflow:hidden;margin-bottom:8px;}' +
+    '.ml-row{display:grid;grid-template-columns:minmax(0,1fr) 90px 120px 56px;gap:14px;align-items:center;padding:0 20px;min-height:66px;border-bottom:1px solid var(--k-line);cursor:pointer;transition:background .15s;}' +
+    '.ml-row:last-child{border-bottom:0;}.ml-row:hover{background:rgba(var(--c-ov),.025);}' +
+    '.ml-row.h{min-height:42px;cursor:default;font-size:.62rem;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--c-muted);}.ml-row.h:hover{background:none;}' +
+    '.ml-who{display:flex;align-items:center;gap:12px;min-width:0;}.ml-who>div{min-width:0;}.ml-ic{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:var(--c-text2);background:rgba(var(--c-ov),.06);border:1px solid var(--k-line);}' +
+    '.ml-nm{font-size:.88rem;font-weight:600;color:var(--c-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.ml-sb{font-size:.76rem;color:var(--c-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+    '.ml-num{font-size:.86rem;font-weight:600;color:var(--c-text);font-variant-numeric:tabular-nums;}.ml-dt{font-size:.82rem;color:var(--c-text2);}.ml-tgc{display:flex;justify-content:flex-end;}' +
+    '.ml-list .ml-empty{border:0;padding:20px;}' +
+    '.ml-row.h .ml-dt{font-size:inherit;color:inherit;}' +
+    '.ml-mh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 40px 14px 0;}.ml-mh h4{margin:0;}.ml-mt{display:flex;align-items:center;gap:10px;font-size:.78rem;color:var(--c-text2);}' +
+    '.ml-tabs{margin-bottom:16px;}.ml-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px;}' +
+    '.ml-stat{background:var(--c-bg);border:1px solid var(--k-line);border-radius:12px;padding:12px;}.ml-stat b{display:block;font-size:1.15rem;color:var(--c-text);}.ml-stat span{font-size:.7rem;color:var(--c-muted);}' +
+    '@media(max-width:640px){.ml-row{grid-template-columns:minmax(0,1fr) 44px 46px;padding:0 14px;gap:10px;}.ml-row.h{display:none;}.ml-row .ml-dt{display:none;}.ml-ic{display:none;}.ml-sec{flex-wrap:wrap;}}' +
     '.ml-kv{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px 14px;font-size:.82rem;margin:12px 0 16px;}.ml-kv span{color:var(--c-muted);}.ml-kv div{color:var(--c-text);line-height:1.45;}' +
     '.ml-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:var(--c-muted);margin:0 0 12px;}.ml-sum b{color:var(--c-text);}' +
     '.ml-wl{max-height:55vh;overflow-y:auto;border-top:1px solid var(--k-line);}.ml-wr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--k-line);font-size:.8rem;}' +
@@ -7817,14 +7831,18 @@ function rAdmMails() {
     box.innerHTML = '<div class="ml-card" style="font-size:.84rem;color:var(--c-muted);">No se pudo cargar la lista de correos. Intenta de nuevo en un momento.</div>';
   });
 }
+var ML_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 function _mlDraw() {
   var box = document.getElementById('a-mails'), d = _ml.d; if (!box || !d) return;
   var pct = Math.min(100, Math.round((d.today || 0) * 100 / (d.cap || 100)));
-  var row = function(name, sub, off, n, last, btn) {
-    return '<div class="ml-r"><div><b>' + _mlEsc(name) + '</b><small><i class="' + off + '"></i>' + _mlEsc(sub) + '</small></div>' +
-      '<div class="ml-n">' + (n || 0).toLocaleString('es') + '</div><div class="ml-last">' + _mlAgo(last) + '</div>' + btn + '</div>';
+  // Fila: toda la fila abre el detalle; el interruptor solo activa o pausa
+  var row = function(open, name, sub, n, last, tg) {
+    return '<div class="ml-row" onclick="' + open + '"><div class="ml-who"><span class="ml-ic">' + ML_IC + '</span><div><div class="ml-nm">' + _mlEsc(name) + '</div><div class="ml-sb">' + _mlEsc(sub) + '</div></div></div>' +
+      '<div class="ml-num">' + (n || 0).toLocaleString('es') + '</div><div class="ml-dt">' + _mlAgo(last) + '</div><div class="ml-tgc" onclick="event.stopPropagation()">' + tg + '</div></div>';
   };
-  var head = '<div class="ml-r h"><div>Correo</div><div>Enviados</div><div class="ml-last">Último</div><div></div></div>';
+  var tg = function(on, fn) { return '<button class="aj2-t' + (on ? ' on' : '') + '" aria-label="Activar o pausar" onclick="' + fn + '"></button>'; };
+  var list = function(rows) { return '<div class="ml-list"><div class="ml-row h"><div>Correo</div><div>Enviados</div><div class="ml-dt">Último envío</div><div>Activo</div></div>' + rows + '</div>'; };
+  var sec = function(t, s, btn) { return '<div class="ml-sec"><div><div class="ml-st">' + t + '</div><div class="ml-ss">' + s + '</div></div>' + (btn || '') + '</div>'; };
   box.innerHTML =
     '<div class="ml-card"><div class="ml-t">Hoy</div><div class="ml-q"><b>' + (d.today || 0) + '</b> de ' + (d.cap || 100) + ' correos enviados</div>' +
     '<div class="ml-bar"><i style="width:' + pct + '%"></i></div>' +
@@ -7834,13 +7852,28 @@ function _mlDraw() {
         '<div class="ml-cpb"><button class="ml-b o" onclick="_mlView(\'' + c.key + '\')">Ver diseño</button><button class="ml-b o" onclick="_mlWho({key:\'' + c.key + '\'},\'A quién le llega\')">A quién le llega</button></div></div>' +
         '<div class="ml-cpn"><b>' + c.sent + '</b> de ' + c.total + ' enviados' + (left > 0 ? ' · hoy pueden salir <b>' + hoy + '</b>' + (left > hoy ? ', el resto mañana' : '') : ' · ya les llegó a todos') + '</div>' +
         '<div class="ml-acts" style="margin-top:14px;"><button class="ml-b o" onclick="_mlPromo(true,this)">Enviarme una prueba</button>' + (left > 0 ? '<button class="ml-b"' + (hoy ? '' : ' disabled') + ' onclick="_mlPromo(false,this)">' + (hoy ? 'Enviar los de hoy (' + hoy + ')' : 'Cupo de hoy lleno') + '</button>' : '') + '</div></div>'; }).join('') +
-    '<div class="ml-card"><div class="ml-hd"><div><div class="ml-t">Tus correos</div><p>Pega el diseño, elige a quién y cuándo, y se envía solo.</p></div>' +
-    '<button class="ml-b" onclick="_mlNew()">Nuevo correo</button></div>' +
-    ((d.custom || []).length ? head + d.custom.map(function(c, i) { var s = _mlState(c);
-      return row(c.name, _mlWhen(c) + ' · ' + s[0], s[1], c.sent, c.last, '<button class="ml-lk" onclick="_mlEdit(' + i + ')">Abrir</button>'); }).join('')
-      : '<div class="ml-empty">Todavía no has creado ningún correo.</div>') + '</div>' +
-    '<div class="ml-card"><div class="ml-hd"><div><div class="ml-t">Automáticos de la plataforma</div><p>Salen solos cuando pasa algo. Toca Abrir para ver a quién le llega, pausarlo o ver el diseño.</p></div></div>' + head +
-    (d.auto || []).map(function(a) { return row(a.name, a.when + (a.active === false && !/sola vez/.test(a.when) ? ' · Pausado' : ''), a.active === false ? 'off' : '', a.sent, a.last, '<button class="ml-lk" onclick="_mlAuto(\'' + a.key + '\')">Abrir</button>'); }).join('') + '</div>';
+    sec('Tus correos', 'Pega el diseño, elige a quién y cuándo, y se envía solo.', '<button class="ml-b" onclick="_mlNew()">Nuevo correo</button>') +
+    ((d.custom || []).length ? list(d.custom.map(function(c, i) { var s = _mlState(c);
+      var t = c.mode === 'now' ? '<span class="ml-sb">' + (c.done ? 'Enviado' : c.pending ? 'Enviando' : 'Borrador') + '</span>' : tg(c.active, '_mlCustomTg(' + i + ',this)');
+      return row('_mlEdit(' + i + ')', c.name, _mlWhen(c) + (c.mode === 'now' ? '' : ' · ' + s[0]), c.sent, c.last, t); }).join(''))
+      : '<div class="ml-list"><div class="ml-empty">Todavía no has creado ningún correo.</div></div>') +
+    sec('Automáticos de la plataforma', 'Salen solos cuando pasa algo. Toca un correo para ver sus estadísticas, a quién le llega y su diseño.') +
+    list((d.auto || []).map(function(a) { var once = /sola vez/.test(a.when);
+      return row('_mlAuto(\'' + a.key + '\')', a.name, a.when, a.sent, a.last, once ? '<span class="ml-sb">Enviado</span>' : tg(a.active !== false, '_mlAutoTg(\'' + a.key + '\',this)')); }).join(''));
+}
+function _mlAutoTg(key, b) {
+  var on = !b.classList.contains('on'), a = (_ml.d.auto || []).find(function(x) { return x.key === key; }) || {};
+  if (!on && !confirm('¿Pausar "' + a.name + '"? Nadie lo recibirá hasta que lo actives de nuevo.')) return;
+  b.classList.toggle('on', on); b.disabled = true;
+  return _mlApi({ act: 'toggle', key: key, on: on }).then(function(r) { tst(on ? 'Correo activado' : 'Correo pausado'); _ml.d = r.list || _ml.d; _mlDraw(); })
+    .catch(function() { b.classList.toggle('on', !on); b.disabled = false; tst('No se pudo cambiar. Intenta de nuevo.', true); });
+}
+function _mlCustomTg(i, b) {
+  var c = _ml.d.custom[i], on = !b.classList.contains('on');
+  if (!on && !confirm('¿Pausar "' + c.name + '"?')) return;
+  b.classList.toggle('on', on); b.disabled = true;
+  _mlApi({ act: on ? 'on' : 'pause', mail: c }).then(function(r) { tst(on ? 'Correo activado' : 'Correo pausado'); _ml.d = r.list || _ml.d; _mlDraw(); })
+    .catch(function() { b.classList.toggle('on', !on); b.disabled = false; tst('No se pudo cambiar. Intenta de nuevo.', true); });
 }
 function _mlModal(title, sub, html) {
   var md = document.createElement('div'); md.className = 'mk-modal ml-pv';
@@ -7882,17 +7915,26 @@ function _mlAuto(key) {
   md.innerHTML = '<div class="mk-modal-box" role="dialog" aria-modal="true"><button class="mk-modal-x" aria-label="Cerrar">×</button><div id="ml-au"><div class="mk-skel" style="height:140px;border-radius:12px;"></div></div></div>';
   md.addEventListener('click', function(e) { if (e.target === md || e.target.classList.contains('mk-modal-x')) md.remove(); });
   document.body.appendChild(md);
+  var tab = 'res', prev = null;
   var draw = function(a) {
     var fd = function(t) { return new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
-    md.querySelector('#ml-au').innerHTML = '<h4>' + _mlEsc(a.name) + '</h4>' +
+    var m30 = a.log.filter(function(x) { return Date.now() - new Date(x.at) < 30 * 864e5; }).length;
+    var row = (_ml.d && (_ml.d.auto || []).find(function(x) { return x.key === key; })) || {};
+    var stat = function(n, l) { return '<div class="ml-stat"><b>' + n + '</b><span>' + l + '</span></div>'; };
+    md.querySelector('#ml-au').innerHTML = '<div class="ml-mh"><h4>' + _mlEsc(a.name) + '</h4>' +
+      (a.done ? '' : '<label class="ml-mt">' + (a.paused ? 'Pausado' : 'Activo') + '<button class="aj2-t' + (a.paused ? '' : ' on') + '" data-t aria-label="Activar o pausar"></button></label>') + '</div>' +
+      '<div class="ml-seg ml-tabs"><button class="' + (tab === 'res' ? 'on' : '') + '" data-tab="res">Resumen</button><button class="' + (tab === 'dis' ? 'on' : '') + '" data-tab="dis">Diseño</button></div>' +
+      (tab === 'dis' ? '<p>Asunto: ' + _mlEsc(prev ? prev.subject : '') + '</p><iframe class="ml-fr" sandbox=""></iframe>' :
+      '<div class="ml-stats">' + stat((row.sent || 0).toLocaleString('es'), 'Enviados en total') + stat(m30, 'Últimos 30 días') + stat(_mlAgo(row.last), 'Último envío') + '</div>' +
       '<div class="ml-kv"><span>Cuándo</span><div>' + _mlEsc(a.when) + '</div><span>A quién</span><div>' + _mlEsc(a.who) + '</div></div>' +
-      '<div class="ml-acts" style="margin:4px 0 18px;"><button class="ml-b o" data-v>Ver diseño</button>' +
-      (a.done ? '' : '<button class="ml-b' + (a.paused ? '' : ' o') + '" data-t>' + (a.paused ? 'Activar' : 'Pausar') + '</button>') + '</div>' +
-      (a.done ? '' : '<p style="margin:-8px 0 16px;">' + (a.paused ? 'Pausado: no se le envía a nadie hasta que lo actives.' : 'Activo: se envía solo cuando se cumple la regla.') + '</p>') +
-      '<div class="ml-t">Se le envió a (' + a.log.length + (a.log.length >= 200 ? '+' : '') + ')</div>' +
+      '<div class="ml-t">Se le envió a</div>' +
       (a.log.length ? '<div class="ml-wl">' + a.log.map(function(x) { return '<div class="ml-wr"><div><b>' + _mlEsc(x.n || x.e.split('@')[0]) + '</b><small>' + _mlEsc(x.e) + '</small></div><span>' + fd(x.at) + '</span></div>'; }).join('') + '</div>'
-        : '<p>Todavía no hay envíos registrados. El historial empezó el 19 de diciembre.</p>');
-    md.querySelector('[data-v]').onclick = function() { _mlView(key); };
+        : '<p>Todavía no hay envíos registrados. El historial empezó el 19 de diciembre.</p>'));
+    if (tab === 'dis' && prev) md.querySelector('iframe').srcdoc = prev.html;
+    md.querySelectorAll('[data-tab]').forEach(function(b) { b.onclick = function() {
+      tab = b.dataset.tab;
+      if (tab === 'dis' && !prev) return _mlApi({ act: 'preview', key: key }).then(function(r) { prev = r; draw(a); }).catch(function() { tst('No se pudo abrir el diseño', true); });
+      draw(a); }; });
     var t = md.querySelector('[data-t]');
     if (t) t.onclick = function() {
       if (!a.paused && !confirm('¿Pausar "' + a.name + '"? Nadie lo recibirá hasta que lo actives de nuevo.')) return;

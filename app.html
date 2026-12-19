@@ -162,6 +162,10 @@ html,body{overscroll-behavior-y:none;}
 .lvl-card.cb-off .lvl-thumb{filter:grayscale(1) brightness(.55);}
 .cb-badge{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(14,14,16,.72);color:#F0F0F0;border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(4px);z-index:2;}
 .lvl-card.cb-off .lvl-title,.lvl-card.cb-off .lvl-desc{opacity:.6;}
+.em-ex{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border:1px solid var(--k-line);border-radius:12px;cursor:pointer;}
+.em-ex input{margin:3px 0 0;width:16px;height:16px;accent-color:rgb(var(--c-btn));}
+.em-ex b{display:block;font-size:.84rem;color:var(--c-text);}
+.em-ex small{display:block;font-size:.76rem;line-height:1.45;color:var(--c-muted);margin-top:2px;}
 .cb-note{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:.76rem;color:var(--c-muted);}
 .cb-note svg{width:12px;height:12px;}
 .afx-md.cb-md{width:min(400px,100%);padding:30px 26px 22px;text-align:center;}
@@ -2988,6 +2992,10 @@ function _renderSection(state) {
 
 function _hasClasesAccess() {
   if (cProfile && cProfile.role === 'admin') return true;
+  if (cProfile && cProfile._exOpen && cProfile._exOpen.length) return true;
+  return _hasAcademia();
+}
+function _hasAcademia() {
   return !!(cProfile && cProfile.membership_end && new Date(cProfile.membership_end) > new Date());
 }
 // Contenido bloqueado por alumno (profiles.course_blocked: ids de niveles o módulos que NO ve)
@@ -2997,8 +3005,14 @@ function _cbSet() {
   (cProfile.course_blocked || []).forEach(function(id) { s[id] = true; });
   return s;
 }
-function _lvBlocked(lv) { return !!(lv && _cbSet()[lv.id]); }
-function _modBlocked(md, lv) { var s = _cbSet(); return !!((lv && s[lv.id]) || (md && s[md.id])); }
+// Nivel cerrado: quitado a mano, exclusivo sin comprarlo, o normal sin la academia activa
+function _lvBlocked(lv) {
+  if (!lv || !cProfile || cProfile.role === 'admin' || cProfile.role === 'staff') return false;
+  if (_cbSet()[lv.id]) return true;
+  if (lv.is_exclusive) return (cProfile._exOpen || []).indexOf(lv.id) < 0;
+  return !_hasAcademia();
+}
+function _modBlocked(md, lv) { return _lvBlocked(lv) || !!(md && _cbSet()[md.id]); }
 var _CB_LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 function _cbAsk(title) {
   var old = document.getElementById('cb-ask'); if (old) old.remove();
@@ -3190,7 +3204,10 @@ function loadApp(user) {
   document.body.style.overflow = 'hidden';
   document.body.style.height = '100%';
 
-  sb.from('profiles').select('*').eq('id', user.id).single().then(function(r) {
+  // Junto al perfil: niveles exclusivos que tiene abiertos (bootcamps, acompañamiento)
+  Promise.all([sb.from('profiles').select('*').eq('id', user.id).single(), sb.rpc('course_open_levels').then(function(x) { return x; }, function() { return {}; })]).then(function(rr) {
+    var r = rr[0];
+    if (r.data) r.data._exOpen = (rr[1] && rr[1].data) || [];
     cProfile = r.data;
     setTimeout(function() { if (window._splashDone) _splashDone(); }, 400);
     // Aviso al volver de conectar Discord
@@ -8933,22 +8950,29 @@ function viewStudentProfile(id) {
 // Ficha > Accesos: qué niveles y módulos de la academia ve este alumno
 function _cbAdm(p) {
   var box = document.getElementById('cb-adm'); if (!box || !cProfile || cProfile.role !== 'admin' || p.role === 'admin') return;
-  window._cbStu = { id: p.id, blocked: (p.course_blocked || []).slice() };
-  sb.from('course_levels').select('id, title, sort_order, course_modules(id, title, sort_order)').eq('is_published', true).order('sort_order').then(function(r) {
-    window._cbLv = r.data || [];
+  window._cbStu = { id: p.id, blocked: (p.course_blocked || []).slice(), granted: (p.course_granted || []).slice(), byPlan: {} };
+  Promise.all([
+    sb.from('course_levels').select('id, title, sort_order, is_exclusive, course_modules(id, title, sort_order)').eq('is_published', true).order('sort_order'),
+    sb.rpc('course_open_levels', { uid: p.id }).then(function(x) { return x; }, function() { return {}; })
+  ]).then(function(rr) {
+    window._cbLv = rr[0].data || [];
+    // Lo que abre su plan o sus compras (sin contar lo dado a mano)
+    var gr = window._cbStu.granted;
+    ((rr[1] && rr[1].data) || []).forEach(function(id) { if (gr.indexOf(id) < 0) window._cbStu.byPlan[id] = true; });
     _cbAdmDraw();
   });
 }
 function _cbAdmDraw(openId) {
   var box = document.getElementById('cb-adm'); if (!box || !window._cbStu) return;
-  var bl = {}; window._cbStu.blocked.forEach(function(id) { bl[id] = true; });
+  var st = window._cbStu, bl = {}; st.blocked.forEach(function(id) { bl[id] = true; });
   var lvs = window._cbLv || [];
   if (!lvs.length) { box.innerHTML = ''; return; }
-  box.innerHTML = '<div class="cb-h"><b>Contenido de la academia</b><small>Desmarca lo que este alumno no debe ver. Lo verá con candado.</small></div>' +
+  box.innerHTML = '<div class="cb-h"><b>Contenido de la academia</b><small>Apaga lo que este alumno no debe ver. Lo verá con candado.</small></div>' +
     lvs.map(function(lv) {
       var mods = (lv.course_modules || []).slice().sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
-      var lvOn = !bl[lv.id], nOn = lvOn ? mods.filter(function(m) { return !bl[m.id]; }).length : 0;
-      var sub = !lvOn ? 'Bloqueado' : nOn === mods.length ? 'Todos los módulos' : nOn + ' de ' + mods.length + ' módulos';
+      var has = !lv.is_exclusive || st.byPlan[lv.id] || st.granted.indexOf(lv.id) >= 0;
+      var lvOn = has && !bl[lv.id], nOn = lvOn ? mods.filter(function(m) { return !bl[m.id]; }).length : 0;
+      var sub = !lvOn ? (lv.is_exclusive && !has ? 'Exclusivo · no lo ha comprado' : 'Bloqueado') : (lv.is_exclusive ? (st.byPlan[lv.id] ? 'Exclusivo · por su compra · ' : 'Exclusivo · dado a mano · ') : '') + (nOn === mods.length ? 'Todos los módulos' : nOn + ' de ' + mods.length + ' módulos');
       var open = openId === lv.id;
       return '<div class="cb-lv' + (open ? ' open' : '') + '"><div class="cb-row"><button class="cb-tg" onclick="_cbAdmDraw(this.closest(\'.cb-lv\').classList.contains(\'open\') ? null : \'' + lv.id + '\')"' + (lvOn ? '' : ' disabled') + '><b>' + _mkEsc(lv.title) + '</b><small>' + sub + (lvOn && mods.length ? ' · <u>' + (open ? 'Ocultar' : 'Elegir') + '</u>' : '') + '</small></button>' +
         '<label class="wp-toggle"><input type="checkbox" ' + (lvOn ? 'checked' : '') + ' onchange="_cbSet2(\'' + lv.id + '\',this.checked,\'' + lv.id + '\')"><span class="wp-toggle-track"></span></label></div>' +
@@ -8959,20 +8983,25 @@ function _cbAdmDraw(openId) {
 }
 function _cbSet2(id, on, lvId) {
   var st = window._cbStu; if (!st) return;
-  var b = st.blocked.filter(function(x) { return x !== id; });
-  if (!on) b.push(id);
-  // Si bloquea un nivel entero, sus módulos sueltos ya no hacen falta en la lista
+  var lv = (window._cbLv || []).find(function(l) { return l.id === lvId; }) || {};
+  var b = st.blocked.filter(function(x) { return x !== id; }), g = st.granted.slice();
+  if (id === lvId && lv.is_exclusive) {
+    // Exclusivo: encender = dárselo a mano si no lo tiene; apagar = quitarlo (o bloquearlo si viene por su compra)
+    g = g.filter(function(x) { return x !== id; });
+    if (on && !st.byPlan[id]) g.push(id);
+    if (!on && st.byPlan[id]) b.push(id);
+  } else if (!on) b.push(id);
+  // Si apaga un nivel entero, sus módulos sueltos ya no hacen falta en la lista
   if (id === lvId && !on) {
-    var lv = (window._cbLv || []).find(function(l) { return l.id === lvId; });
-    var ms = {}; ((lv && lv.course_modules) || []).forEach(function(m) { ms[m.id] = true; });
+    var ms = {}; (lv.course_modules || []).forEach(function(m) { ms[m.id] = true; });
     b = b.filter(function(x) { return !ms[x]; });
   }
-  st.blocked = b;
+  st.blocked = b; st.granted = g;
   _cbAdmDraw(id === lvId ? (on ? lvId : null) : lvId);
-  sb.from('profiles').update({ course_blocked: b }).eq('id', st.id).then(function(r) {
+  sb.from('profiles').update({ course_blocked: b, course_granted: g }).eq('id', st.id).then(function(r) {
     if (r.error) { tst('Error: ' + r.error.message, 1); return; }
-    var c = (window._allStudents || []).find(function(x) { return x.id === st.id; }); if (c) c.course_blocked = b.slice();
-    tst(on ? '✓ Acceso dado' : '✓ Bloqueado para este alumno');
+    var c = (window._allStudents || []).find(function(x) { return x.id === st.id; }); if (c) { c.course_blocked = b.slice(); c.course_granted = g.slice(); }
+    tst(on ? '✓ Acceso dado' : '✓ Quitado para este alumno');
   });
 }
 
@@ -10369,7 +10398,8 @@ function openEditModal(type, data, parentLvId, parentModId) {
         '<div><label class="wp-label">Orden</label><input id="em-ord" type="number" class="wp-input" value="'+(data&&data.sort_order?data.sort_order:1)+'"></div>' +
         '<div style="display:flex;align-items:flex-end;padding-bottom:2px;"><label style="display:flex;align-items:center;gap:7px;font-size:.78rem;color:var(--c-text2);cursor:pointer;"><input type="checkbox" id="em-pub"'+(data&&data.is_published?' checked':' checked')+'> Publicado</label></div>' +
         '<div style="display:flex;align-items:flex-end;padding-bottom:2px;"><label style="display:flex;align-items:center;gap:7px;font-size:.78rem;color:rgb(var(--c-acc));cursor:pointer;" title="Los módulos de este nivel se desbloquean semana a semana"><input type="checkbox" id="em-controlled"'+(data&&data.is_controlled?' checked':'')+'> 🔒 Controlado por semana</label></div>' +
-      '</div>';
+      '</div>' +
+      '<label class="em-ex"><input type="checkbox" id="em-excl"'+(data&&data.is_exclusive?' checked':'')+'><span><b>Exclusivo</b><small>No viene con la academia. Solo lo ve quien compra un plan que lo incluya (acompañamiento, bootcamp) o a quien se lo des en su ficha. Los demás lo ven con candado.</small></span></label>';
 
   } else if (type === 'module') {
     html +=
@@ -10471,6 +10501,7 @@ async function saveEditModal(type, data, parentLvId, parentModId) {
       sort_order: parseInt((document.getElementById('em-ord')||{}).value) || 1,
       is_published: (document.getElementById('em-pub')||{}).checked !== false,
       is_controlled: (document.getElementById('em-controlled')||{}).checked || false,
+      is_exclusive: (document.getElementById('em-excl')||{}).checked || false,
     };
     var q = data ? sb.from('course_levels').update(payload).eq('id', data.id) : sb.from('course_levels').insert(payload);
     q.then(function(r) {
@@ -11111,6 +11142,14 @@ function openPlanModal(planId) {
           (p.tv_pine_id ? '<div id="pm-tv-list" style="margin-top:12px;"><span class="spin"></span></div>' : '') +
         '</div>' : '') +
 
+        // Card: niveles exclusivos de la academia que abre este plan (acompañamiento, bootcamps)
+        ((!isNew && 'course_levels' in p) || (isNew && (window._allPlans || []).some(function(x){ return 'course_levels' in x; })) ?
+        '<div class="wp-card">' +
+          '<div class="wp-card-head"><span class="wp-card-title">Niveles exclusivos que abre</span></div>' +
+          '<div style="font-size:.76rem;color:var(--c-muted);margin:-4px 0 10px;">Quien compre este plan los ve, aunque no tenga la academia. Marca un nivel como "Exclusivo" desde Curso.</div>' +
+          '<div id="pm-ex"><span class="spin"></span></div>' +
+        '</div>' : '') +
+
         // Card: Discord roles
         '<div class="wp-card">' +
           '<div class="wp-card-head"><span class="wp-card-icon">🎭</span><span class="wp-card-title">Roles de Discord que asigna</span></div>' +
@@ -11156,6 +11195,16 @@ function openPlanModal(planId) {
   modal.addEventListener('click', function(e){ if(e.target===modal) modal.remove(); });
 
   if (p.tv_pine_id) _admTvList(p);
+  if (document.getElementById('pm-ex')) {
+    var exSel = p.course_levels || [];
+    sb.from('course_levels').select('id, title').eq('is_exclusive', true).order('sort_order').then(function(r) {
+      var box = document.getElementById('pm-ex'); if (!box) return;
+      var lv = r.data || [];
+      box.innerHTML = lv.length ? lv.map(function(l) {
+        return '<label class="cb-md2"><input type="checkbox" class="pm-ex-c" value="' + l.id + '"' + (exSel.indexOf(l.id) >= 0 ? ' checked' : '') + '><span>' + _mkEsc(l.title) + '</span></label>';
+      }).join('') : '<div style="font-size:.8rem;color:var(--c-muted);">Aún no hay niveles exclusivos.</div>';
+    });
+  }
 
   // Cargar roles de Discord disponibles como chips (solo los marcados "Disponible",
   // más cualquiera que este plan ya tuviera asignado aunque después se haya ocultado)
@@ -11198,6 +11247,9 @@ function openPlanModal(planId) {
     };
     var n1 = document.getElementById('pm-1on1-n');
     if (n1 && n1.value !== '') data.sessions_1on1 = parseInt(n1.value, 10);
+    if (document.getElementById('pm-ex') && !document.querySelector('#pm-ex .spin')) {
+      data.course_levels = Array.prototype.map.call(document.querySelectorAll('.pm-ex-c:checked'), function(c) { return c.value; });
+    }
     if (document.getElementById('pm-store')) {
       data.in_store = document.getElementById('pm-store').checked;
       data.extra_1on1 = parseInt(document.getElementById('pm-extra').value, 10) || 0;

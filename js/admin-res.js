@@ -58,6 +58,7 @@ function _rsCss() {
     '.rs-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto 38px;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--k-line);cursor:pointer;}' +
     '.rs-row:last-child{border-bottom:0;}.rs-row:hover .rs-nm{color:var(--sl);}' +
     '.rs-av{width:36px;height:36px;border-radius:50%;background:rgba(var(--c-ov),.08);display:flex;align-items:center;justify-content:center;font-size:.74rem;font-weight:700;color:var(--c-text2);}' +
+    '.rs-av{overflow:hidden;}.rs-av img{width:100%;height:100%;object-fit:cover;display:block;}' +
     '.rs-nm{font-size:.86rem;font-weight:600;color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
     '.rs-sub{font-size:.74rem;color:var(--c-muted);margin-top:2px;}.rs-dt{font-size:.74rem;color:var(--c-muted);text-align:right;white-space:nowrap;}' +
     '.rs-wa{width:36px;height:36px;border-radius:10px;border:1px solid var(--k-line);display:flex;align-items:center;justify-content:center;color:var(--c-text2);}' +
@@ -181,7 +182,7 @@ function _rsLeads() {
     return '<a class="rs-wa" title="Escribir por WhatsApp" target="_blank" rel="noopener" onclick="event.stopPropagation()" href="https://wa.me/' + ph + '?text=' + encodeURIComponent(RS_WA[k].replace('{n}', first)) + '">' + MK_IC.wa + '</a>';
   };
   w.innerHTML = '<div class="rs-why">' + info[2] + '</div>' + (list.length ? list.map(function(x) {
-    return '<div class="rs-row"' + (x.id ? ' onclick="viewStudentProfile(\'' + x.id + '\')"' : '') + '><div class="rs-av">' + _mkEsc(_rsIni(x.n)) + '</div>' +
+    return '<div class="rs-row"' + (x.id ? ' onclick="viewStudentProfile(\'' + x.id + '\')"' : '') + '><div class="rs-av">' + (x.av ? '<img src="' + _mkEsc(x.av) + '" alt="" loading="lazy">' : _mkEsc(_rsIni(x.n))) + '</div>' +
       '<div style="min-width:0;"><div class="rs-nm">' + _mkEsc(x.n || 'Sin nombre') + '</div><div class="rs-sub">' + sub(x) + '</div></div>' +
       '<div class="rs-dt">' + (x.at || x.last ? _rsDay(String(x.at || x.last).slice(0, 10)) : '') + '</div>' + wa(x) + '</div>';
   }).join('') : '<div class="rs-e">Nadie en esta lista por ahora.</div>');

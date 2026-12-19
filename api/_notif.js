@@ -347,6 +347,26 @@ async function kairusTrial(sb) {
   return todo.length;
 }
 
+// Aviso al admin cada vez que alguien crea una cuenta (campanita + celular). Solo lee; escribe solo si hay registros nuevos.
+async function newSignups(sb) {
+  const since = new Date(Date.now() - 2 * 3600e3).toISOString();
+  const nw = ((await sb.from('profiles').select('id, full_name, email, country, created_at, role').gte('created_at', since)).data || [])
+    .filter(p => p.role !== 'admin' && p.role !== 'staff');
+  if (!nw.length) return 0;
+  const admins = ((await sb.from('profiles').select('id').eq('role', 'admin')).data || []).map(a => a.id);
+  if (!admins.length) return 0;
+  const rows = [];
+  nw.forEach(p => admins.forEach(a => {
+    const who = (p.full_name || '').trim() || String(p.email || '').split('@')[0] || 'Alguien';
+    rows.push({ user_id: a, kind: 'signup', link: 'admin', dedupe: 'su:' + p.id + ':' + a,
+      title: 'Nueva cuenta: ' + who, body: (p.country ? p.country + ' · ' : '') + 'Escríbele desde Admin > Resumen.' });
+  }));
+  const old = await sb.from('notifications').select('dedupe').in('dedupe', rows.map(r => r.dedupe));
+  if (old.error) return 0;
+  const done = new Set((old.data || []).map(x => x.dedupe));
+  return add(sb, rows.filter(r => !done.has(r.dedupe)));
+}
+
 let lastTick = 0;
 async function run(req) {
   if (!process.env.SUPABASE_SERVICE_KEY) return { error: 'missing_service_key' };
@@ -361,7 +381,7 @@ async function run(req) {
   const host = (req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
   const origin = host ? 'https://' + host : SITE;
   const out = {};
-  for (const [k, f] of [['mtg', mtgSoon], ['mtg30', mtg30], ['exp', expiring], ['cal', s => calendar(s, origin)], ['journal', journal], ['rank', ranking], ['pick', pickRemind], ['wix', wixClean], ['kt', kairusTrial], ['mails', s => require('./_mails').tick(s)]]) {
+  for (const [k, f] of [['mtg', mtgSoon], ['mtg30', mtg30], ['exp', expiring], ['cal', s => calendar(s, origin)], ['journal', journal], ['rank', ranking], ['pick', pickRemind], ['wix', wixClean], ['kt', kairusTrial], ['signup', newSignups], ['mails', s => require('./_mails').tick(s)]]) {
     try { out[k] = await f(sb); } catch (e) { out[k] = 'error: ' + e.message; }
   }
   try { Object.assign(out, await pushPending(sb)); } catch (e) { out.push_error = e.message; }

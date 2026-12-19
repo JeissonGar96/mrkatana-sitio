@@ -26,6 +26,7 @@ async function mail(to, subject, html) {
     body: JSON.stringify({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [to], subject,
       html })
   }).catch(() => null);
+  if (r && r.ok) await require('./_mails').bump(null, subject.indexOf('Tu cuota') === 0 ? 'cuo' : 'cuof', 1);
   return !!(r && r.ok);
 }
 const btn = (t, href) => '<p><a href="' + href + '" style="display:inline-block;background:#c9a646;color:#111;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">' + t + '</a></p>';

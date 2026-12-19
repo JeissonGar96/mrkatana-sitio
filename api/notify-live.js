@@ -20,6 +20,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.query && req.query.weekly === '1') return await weekly(req, res);
     if (req.query && req.query.launch === '1') return await launchMail(req, res);
+    if (req.query && req.query.mails === '1') return await require('./_mails').api(req, res);
     if (req.query && req.query.baja) return await baja(req, res);
     // Notificaciones de la app (campana): tick cada 5 min y envío de pendientes
     if (req.query && (req.query.tick === '1' || req.query.push === '1')) return res.status(200).json(await require('./_notif').run(req));
@@ -98,6 +99,7 @@ module.exports = async function handler(req, res) {
         });
         if (r.ok) mailSent += mails.slice(i, i + 100).length;
       }
+      await require('./_mails').bump(sb, 'live', mailSent);
     }
 
     return res.status(200).json({ ok: true, push: pushSent, email: mailSent });
@@ -144,6 +146,7 @@ async function weekly(req, res) {
     });
     if (r.ok) sent += mails.slice(i, i + 100).length;
   }
+  await require('./_mails').bump(sb, 'week', sent);
   return res.status(200).json({ ok: true, lives: n, email: sent, week: wk });
 }
 
@@ -170,6 +173,7 @@ async function launchMail(req, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
+    await require('./_mails').bump(sb, 'launch', sent);
     return sent;
   };
   if (body.promo) return await promoMail(sb, body, u.user.email || me.email, from, res);
@@ -190,20 +194,13 @@ async function promoMail(sb, body, adminEmail, from, res) {
   const mail = to => ({ from, to: [to], subject, html: M.navidad(bajaUrl(to)), headers: { 'List-Unsubscribe': '<' + bajaUrl(to) + '>' } });
   const post = async batch => { const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null); return !!(r && r.ok); };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: adminEmail && await post([mail(adminEmail)]) ? 1 : 0 });
-  const off = new Set((((await sb.from('site_settings').select('theme').eq('id', 6).maybeSingle()).data || {}).theme || {}).bajas || []);
-  const st = ((await sb.from('site_settings').select('theme').eq('id', 7).maybeSingle()).data || {}).theme || {};
-  const done = new Set(st.navidad || []);
-  const noNews = new Set(((await sb.from('user_settings').select('id, notify_news')).data || []).filter(s => s.notify_news === false).map(s => s.id));
-  const now = Date.now();
-  const pr = (await sb.from('profiles').select('id, email, role, membership_end')).data || [];
-  const all = [...new Set(pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff' && !noNews.has(p.id) && !(p.membership_end && new Date(p.membership_end).getTime() > now))
-    .map(p => p.email.trim().toLowerCase()))].filter(e => !off.has(e));
-  const left = all.filter(e => !done.has(e));
+  const MS = require('./_mails'), nv = await MS.navidadList(sb), st = nv.st, done = nv.done;
+  const all = nv.all.map(p => p.e), left = all.filter(e => !done.has(e));
   if (body.count) return res.status(200).json({ ok: true, total: all.length, left: left.length });
-  const now90 = left.slice(0, 90);
+  const now90 = left.slice(0, await MS.budget(sb)); // nunca pasa el cupo del día (90, contando los demás correos de hoy)
   let sent = 0;
   if (now90.length && await post(now90.map(mail))) {
-    sent = now90.length; now90.forEach(e => done.add(e));
+    sent = now90.length; now90.forEach(e => done.add(e)); await MS.bump(sb, 'navidad', sent);
     await sb.from('site_settings').upsert({ id: 7, theme: Object.assign({}, st, { navidad: [...done], navidad_at: new Date().toISOString() }), updated_at: new Date().toISOString() });
   }
   return res.status(200).json({ ok: true, promo: true, total: all.length, sent, left: left.length - sent });
@@ -221,6 +218,7 @@ async function wixMail(sb, body, adminEmail, from, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
+    await require('./_mails').bump(sb, 'wix', sent);
     return sent;
   };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: await sendTo([adminEmail].filter(Boolean)) });

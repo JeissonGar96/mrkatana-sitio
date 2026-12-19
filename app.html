@@ -8212,7 +8212,8 @@ function _ppCss() {
     '.pp-stats{display:flex;gap:10px;flex-wrap:wrap;}.pp-stat{background:var(--c-card);border:1px solid var(--k-line,var(--c-line));border-radius:14px;padding:11px 16px;min-width:130px;}' +
     '.pp-stat b{display:block;font-size:1.15rem;}.pp-stat small{color:var(--c-muted);font-size:.72rem;}' +
     '.pp-list{background:var(--c-card);border:1px solid var(--k-line,var(--c-line));border-radius:18px;padding:4px 18px;}' +
-    '.pp-row{display:grid;grid-template-columns:1.3fr 1.1fr 1.1fr 1fr 1fr 70px;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--k-line,var(--c-line));font-size:.84rem;}' +
+    '.pp-row{display:grid;grid-template-columns:1.3fr 1.1fr 1.1fr 1fr 1fr 96px;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--k-line,var(--c-line));font-size:.84rem;}' +
+    '.pp-click{cursor:pointer;transition:background .15s;}.pp-click:hover{background:rgba(var(--c-ov),.03);}' +
     '.pp-row:last-child{border-bottom:none;}.pp-h{font-size:.62rem;letter-spacing:1.4px;text-transform:uppercase;color:var(--c-muted);padding:12px 0;}' +
     '.pp-m{color:var(--c-muted);font-size:.74rem;margin-top:2px;}.pp-bar{height:4px;background:rgba(var(--c-ov),.1);border-radius:3px;margin-top:6px;max-width:150px;}.pp-bar i{display:block;height:100%;background:rgb(var(--c-acc));border-radius:3px;}' +
     '.pp-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:middle;}' +
@@ -8262,17 +8263,17 @@ function _ppDraw(c) {
         var pct = Math.min(100, Math.round(Number(r.paid_total || 0) / Number(r.total) * 100));
         var s = PP_ST[r.status] || PP_ST.waiting;
         var nxt = r.status === 'done' || r.status === 'canceled' || !nx ? '—' : _ppMoney(nx.amount) + ' · ' + (nx.due ? _ppDay(nx.due) : nx.n > 1 ? 'sin fecha' : 'al abrir el link');
-        return '<div class="pp-row"><div>' + _mkEsc(who) + '<div class="pp-m">' + sub + '</div></div>' +
+        return '<div class="pp-row pp-click" data-pp="' + i + '"><div>' + _mkEsc(who) + '<div class="pp-m">' + sub + '</div></div>' +
           '<div>' + _mkEsc(pn[r.plan_id] || r.plan_id) + ' · ' + n + (n === 1 ? ' cuota' : ' cuotas') + '</div>' +
           '<div>' + _ppMoney(r.paid_total) + ' de ' + _ppMoney(r.total) + '<div class="pp-bar"><i style="width:' + pct + '%"></i></div></div>' +
           '<div>' + nxt + '</div><div><span class="pp-dot" style="background:' + s[1] + '"></span>' + s[0] + '</div>' +
-          '<div style="text-align:right"><button class="pp-a" data-pp="' + i + '">' + (r.status === 'waiting' ? 'Copiar link' : 'Ver') + '</button></div></div>';
+          '<div style="text-align:right"><span class="pp-a">' + (r.status === 'done' || r.status === 'canceled' ? 'Ver' : 'Ver y editar') + '</span></div></div>';
       }).join('');
     }
     c.innerHTML = h + '</div>';
     document.getElementById('pp-new').onclick = function() { _ppNew(); };
     c.querySelectorAll('[data-pp]').forEach(function(b) {
-      b.onclick = function() { var r = _pp.rows[+b.dataset.pp]; if (r.status === 'waiting') _ppCopy(r.code); _ppView(r); };
+      b.onclick = function() { _ppView(_pp.rows[+b.dataset.pp]); };
     });
   }
 }

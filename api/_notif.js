@@ -91,6 +91,7 @@ async function pushPending(sb) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) mailed += batch.length;
     }
+    await require('./_mails').bump(sb, 'aviso', mailed);
   }
   return { pushed, mailed, items: list.length };
 }
@@ -260,6 +261,8 @@ async function wixClean(sb) {
   if (process.env.RESEND_API_KEY && mails.length) {
     for (let i = 0; i < mails.length; i += 100) {
       const batch = mails.slice(i, i + 100).map(m => Object.assign({ from: 'Mr Katana FX <noreply@mrkatanafx.com>' }, m));
+      const w = batch.filter(m => /cerrar/.test(m.subject)).length;
+      await require('./_mails').bump(sb, 'wixw', w); await require('./_mails').bump(sb, 'wixr', batch.length - w);
       await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
     }
   }
@@ -302,6 +305,7 @@ async function pickRemind(sb) {
   if (process.env.RESEND_API_KEY && mails.length) {
     const batch = mails.map(p => { const m = msg(p); return { from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: m.title,
       html: M.page({ art: 'aviso', eyebrow: 'Ranking de ' + mes, title: M.esc(m.title), body: M.p(M.esc(m.body)), cta: hasAcc.has(p.id) ? 'Elegir mi cuenta' : 'Conectar mi cuenta', url: SITE + '/app' }) }; });
+    await require('./_mails').bump(sb, 'rank', batch.length);
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }
   return who.length;
@@ -329,6 +333,7 @@ async function kairusTrial(sb) {
         body: M.p('Hola' + (p.full_name ? ' ' + M.b(M.esc(String(p.full_name).split(' ')[0])) : '') + ', mañana termina tu prueba gratis de ' + M.b('Kairus') + ' y TradingView te quitará el acceso.', true) +
           M.p('Si te sirvió, actívalo desde ' + M.b('Herramientas') + ' para seguir usándolo. Si lo compras hoy, el tiempo se suma al final de tu prueba y no pierdes ningún día.', true),
         cta: 'Activar Kairus', url: SITE + '/app/herramientas/kairus', note: 'Desde $75 al mes.' }) }));
+    await require('./_mails').bump(sb, 'kairus', batch.length);
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }
   return todo.length;
@@ -348,7 +353,7 @@ async function run(req) {
   const host = (req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
   const origin = host ? 'https://' + host : SITE;
   const out = {};
-  for (const [k, f] of [['mtg', mtgSoon], ['mtg30', mtg30], ['exp', expiring], ['cal', s => calendar(s, origin)], ['journal', journal], ['rank', ranking], ['pick', pickRemind], ['wix', wixClean], ['kt', kairusTrial]]) {
+  for (const [k, f] of [['mtg', mtgSoon], ['mtg30', mtg30], ['exp', expiring], ['cal', s => calendar(s, origin)], ['journal', journal], ['rank', ranking], ['pick', pickRemind], ['wix', wixClean], ['kt', kairusTrial], ['mails', s => require('./_mails').tick(s)]]) {
     try { out[k] = await f(sb); } catch (e) { out[k] = 'error: ' + e.message; }
   }
   try { Object.assign(out, await pushPending(sb)); } catch (e) { out.push_error = e.message; }

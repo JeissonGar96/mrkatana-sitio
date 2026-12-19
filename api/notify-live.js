@@ -20,6 +20,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.query && req.query.weekly === '1') return await weekly(req, res);
     if (req.query && req.query.launch === '1') return await launchMail(req, res);
+    if (req.query && req.query.mails === '1') return await require('./_mails').api(req, res);
     if (req.query && req.query.baja) return await baja(req, res);
     // Notificaciones de la app (campana): tick cada 5 min y envío de pendientes
     if (req.query && (req.query.tick === '1' || req.query.push === '1')) return res.status(200).json(await require('./_notif').run(req));
@@ -98,6 +99,7 @@ module.exports = async function handler(req, res) {
         });
         if (r.ok) mailSent += mails.slice(i, i + 100).length;
       }
+      await require('./_mails').bump(sb, 'live', mailSent);
     }
 
     return res.status(200).json({ ok: true, push: pushSent, email: mailSent });
@@ -144,6 +146,7 @@ async function weekly(req, res) {
     });
     if (r.ok) sent += mails.slice(i, i + 100).length;
   }
+  await require('./_mails').bump(sb, 'week', sent);
   return res.status(200).json({ ok: true, lives: n, email: sent, week: wk });
 }
 
@@ -170,6 +173,7 @@ async function launchMail(req, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
+    await require('./_mails').bump(sb, 'launch', sent);
     return sent;
   };
   if (body.wix) return await wixMail(sb, body, u.user.email || me.email, from, res);
@@ -194,6 +198,7 @@ async function wixMail(sb, body, adminEmail, from, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
+    await require('./_mails').bump(sb, 'wix', sent);
     return sent;
   };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: await sendTo([adminEmail].filter(Boolean)) });

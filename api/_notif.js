@@ -87,7 +87,9 @@ async function pushPending(sb) {
     const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const html = n => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: esc(n.title), body: '<div style="white-space:pre-line;">' + M.p(esc(n.body)) + '</div>', cta: 'Abrir la plataforma', url: SITE + '/app' });
     for (let i = 0; i < mails.length; i += 100) {
-      const batch = mails.slice(i, i + 100).map(({ p, n }) => ({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: n.title, html: html(n) }));
+      const part = mails.slice(i, i + 100);
+      const batch = await require('./_mails').apply(sb, 'aviso', part.map(({ p, n }) => ({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: n.title, html: html(n) })),
+        (m, j) => ({ titulo: esc(part[j].n.title), mensaje: esc(part[j].n.body), nombre: esc(String(part[j].p.full_name || '').split(' ')[0]) }));
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) mailed += batch.length;
     }
@@ -246,20 +248,22 @@ async function wixClean(sb) {
       const close = fmt(Date.now() + 7 * D);
       await sb.auth.admin.updateUserById(u.id, { user_metadata: Object.assign({}, md, { wix_warn: new Date().toISOString() }) });
       out.warn++;
-      if (!off.has(email)) mails.push({ to: email, subject: 'Tu cuenta de Mr Katana se cerrará el ' + close, html: M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta se cerrará<br>por inactividad',
+      if (!off.has(email)) mails.push({ _v: { fecha: close, link: crear }, to: email, subject: 'Tu cuenta de Mr Katana se cerrará el ' + close, html: M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta se cerrará<br>por inactividad',
         body: M.p('Hola, hace casi 2 meses te dejamos una cuenta gratis en la nueva plataforma de Mr Katana, pero todavía no has entrado. Si no la activas, la cerraremos el ' + M.b(close) + ' y borraremos tus datos.', true) +
           M.p('Si quieres conservarla, solo crea tu contraseña. Toma menos de un minuto.', true),
         cta: 'Crear mi contraseña', url: crear }) });
     } else if (age >= 30 && !md.wix_r1 && !md.wix_warn) {
       await sb.auth.admin.updateUserById(u.id, { user_metadata: Object.assign({}, md, { wix_r1: new Date().toISOString() }) });
       out.remind++;
-      if (!off.has(email)) mails.push({ to: email, subject: 'No olvides crear tu contraseña', html: M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta gratis<br>te está esperando',
+      if (!off.has(email)) mails.push({ _v: { link: crear }, to: email, subject: 'No olvides crear tu contraseña', html: M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta gratis<br>te está esperando',
         body: M.p('Hola, hace un mes te dejamos una cuenta gratis en la nueva plataforma de Mr Katana. Solo falta que crees tu contraseña para empezar a usar el journal automático, el ranking con premios y el calendario económico.', true),
         cta: 'Crear mi contraseña', url: crear, note: 'Toma menos de un minuto.' }) });
     }
   }
   const wOn = await require('./_mails').on(sb, 'wixw'), rOn = await require('./_mails').on(sb, 'wixr');
   const keep = mails.filter(m => /cerrar/.test(m.subject) ? wOn : rOn); mails.length = 0; mails.push(...keep);
+  const MS = require('./_mails'), Tw = await MS.tpl(sb, 'wixw'), Tr = await MS.tpl(sb, 'wixr');
+  mails.forEach(m => { const v = m._v || {}; delete m._v; Object.assign(m, MS.ov(/cerrar/.test(m.subject) ? Tw : Tr, m, v)); });
   if (process.env.RESEND_API_KEY && mails.length) {
     for (let i = 0; i < mails.length; i += 100) {
       const batch = mails.slice(i, i + 100).map(m => Object.assign({ from: 'Mr Katana FX <noreply@mrkatanafx.com>' }, m));
@@ -307,6 +311,7 @@ async function pickRemind(sb) {
   if (process.env.RESEND_API_KEY && mails.length) {
     const batch = mails.map(p => { const m = msg(p); return { from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: m.title,
       html: M.page({ art: 'aviso', eyebrow: 'Ranking de ' + mes, title: M.esc(m.title), body: M.p(M.esc(m.body)), cta: hasAcc.has(p.id) ? 'Elegir mi cuenta' : 'Conectar mi cuenta', url: SITE + '/app' }) }; });
+    await require('./_mails').apply(sb, 'rank', batch, (x, j) => { const p = mails[j], m = msg(p); return { mes, titulo: M.esc(m.title), mensaje: M.esc(m.body), boton: hasAcc.has(p.id) ? 'Elegir mi cuenta' : 'Conectar mi cuenta', nombre: M.esc(String(p.full_name || '').split(' ')[0]) }; });
     await require('./_mails').bump(sb, 'rank', batch.length, batch.map(m => m.to[0]));
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }
@@ -335,6 +340,7 @@ async function kairusTrial(sb) {
         body: M.p('Hola' + (p.full_name ? ' ' + M.b(M.esc(String(p.full_name).split(' ')[0])) : '') + ', mañana termina tu prueba gratis de ' + M.b('Kairus') + ' y TradingView te quitará el acceso.', true) +
           M.p('Si te sirvió, actívalo desde ' + M.b('Herramientas') + ' para seguir usándolo. Si lo compras hoy, el tiempo se suma al final de tu prueba y no pierdes ningún día.', true),
         cta: 'Activar Kairus', url: SITE + '/app/herramientas/kairus', note: 'Desde $75 al mes.' }) }));
+    await require('./_mails').apply(sb, 'kairus', batch, (x, j) => ({ nombre: M.esc(String(mails[j].full_name || '').split(' ')[0]) }));
     await require('./_mails').bump(sb, 'kairus', batch.length, batch.map(m => m.to[0]));
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }

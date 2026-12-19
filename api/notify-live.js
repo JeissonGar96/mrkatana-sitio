@@ -92,6 +92,8 @@ module.exports = async function handler(req, res) {
           body: M.p('Hola ' + esc((p.full_name || '').split(' ')[0] || '') + ', ya estamos operando en vivo. Entra ahora y sigue la sesión desde la plataforma, sin otros links.', true),
           cta: 'Entrar al en vivo', url: SITE + '/app/sesiones' })
       }));
+      const byMail = {}; people.forEach(p => { if (p.email) byMail[p.email] = p; });
+      await require('./_mails').apply(sb, 'live', mails, m => ({ nombre: esc(String((byMail[m.to[0]] || {}).full_name || '').split(' ')[0]), titulo: esc(title) }));
       for (let i = 0; i < mails.length; i += 100) {
         const r = await fetch('https://api.resend.com/emails/batch', {
           method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
@@ -138,6 +140,8 @@ async function weekly(req, res) {
         M.p('Para entrar a los próximos, únete con la Mentoría o compra el acceso a los en vivo.'),
       cta: 'Ver opciones', url: SITE + '/app/sesiones' })
   }));
+  const byMail = {}; free.forEach(p => { byMail[p.email] = p; });
+  await require('./_mails').apply(sb, 'week', mails, m => ({ nombre: esc(String((byMail[m.to[0]] || {}).full_name || '').split(' ')[0]), cantidad: n === 1 ? '1 en vivo' : n + ' en vivos', lista: M.bl(lives.slice(0, 6).map(x => esc(x.title || 'Sesión en vivo'))) }));
   let sent = 0;
   for (let i = 0; i < mails.length; i += 100) {
     const r = await fetch('https://api.resend.com/emails/batch', {
@@ -190,14 +194,14 @@ async function launchMail(req, res) {
 // Promo Navidad (50% Mentoría): a registrados sin clases activas, sin bajas ni "Novedades" apagado.
 // Resend gratis = 100 correos/día: cada envío manda máximo 90 y recuerda a quién ya le llegó (site_settings id 7).
 async function promoMail(sb, body, adminEmail, from, res) {
-  const subject = 'Última promoción: la Mentoría a $300 por Navidad';
-  const mail = to => ({ from, to: [to], subject, html: M.navidad(bajaUrl(to)), headers: { 'List-Unsubscribe': '<' + bajaUrl(to) + '>' } });
+  const MS = require('./_mails'), nv = await MS.navidadList(sb), cfg = MS.nvCfg(nv.st); // asunto, diseño y tope diario editables en Admin > Correos
+  const mail = to => Object.assign({ from, to: [to], headers: { 'List-Unsubscribe': '<' + bajaUrl(to) + '>' } }, MS.nvMail(cfg, to, bajaUrl(to)));
   const post = async batch => { const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null); return !!(r && r.ok); };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: adminEmail && await post([mail(adminEmail)]) ? 1 : 0 });
-  const MS = require('./_mails'), nv = await MS.navidadList(sb), st = nv.st, done = nv.done;
+  const st = nv.st, done = nv.done;
   const all = nv.all.map(p => p.e), left = all.filter(e => !done.has(e));
   if (body.count) return res.status(200).json({ ok: true, total: all.length, left: left.length });
-  const now90 = left.slice(0, await MS.budget(sb)); // nunca pasa el cupo del día (90, contando los demás correos de hoy)
+  const now90 = left.slice(0, await MS.nvBudget(sb, cfg)); // tope diario de la promo (70 por defecto), sin pasar el cupo general de 90
   let sent = 0;
   if (now90.length && await post(now90.map(mail))) {
     sent = now90.length; now90.forEach(e => done.add(e)); await MS.bump(sb, 'navidad', sent, now90);

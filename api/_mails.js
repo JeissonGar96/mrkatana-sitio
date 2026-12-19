@@ -23,12 +23,12 @@ const bajaUrl = e => SITE + '/api/notify-live?baja=' + encodeURIComponent(e) + '
 // (mismo diseño y textos que el envío real; si cambias un correo, cambia también su ejemplo aquí).
 const n0 = 'Carlos', P = M.p, B = M.b;
 const AUTO = [
-  { key: 'live', who: 'Alumnos con acceso al en vivo (y tú), que no apagaron el aviso por correo.', name: 'En vivo ahora', when: 'Cuando empieza un en vivo', subject: 'En vivo ahora: Sesión de Londres',
-    sample: () => M.page({ art: 'live', eyebrow: 'En vivo ahora', title: 'Sesión de Londres', sub: 'Acaba de empezar. Entra desde tu panel.',
+  { key: 'live', who: 'Alumnos con acceso al en vivo (y tú), que no apagaron el aviso por correo.', name: 'En vivo ahora', when: 'Cuando empieza un en vivo', subject: 'En vivo ahora: Sesión de Nueva York',
+    sample: () => M.page({ art: 'live', eyebrow: 'En vivo ahora', title: 'Sesión de Nueva York', sub: 'Acaba de empezar. Entra desde tu panel.',
       body: P('Hola ' + n0 + ', ya estamos operando en vivo. Entra ahora y sigue la sesión desde la plataforma, sin otros links.', true), cta: 'Entrar al en vivo', url: SITE + '/app/sesiones' }) },
   { key: 'week', who: 'Cuentas gratis con foto de perfil que no apagaron los avisos de en vivo. Solo si esa semana hubo en vivos.', name: 'Resumen de la semana', when: 'Sábados 6 pm, a cuentas gratis', subject: 'Esta semana hubo 3 en vivos y te los perdiste',
     sample: () => M.page({ art: 'week', eyebrow: 'Resumen de la semana', title: 'Esta semana hubo<br>3 en vivos', sub: 'Esto es lo que operamos en directo.',
-      body: P('Hola ' + n0 + ', esta semana operamos en vivo 3 veces:') + M.bl(['Sesión de Londres', 'Nueva York: oro', 'Cierre semanal']) + P('Para entrar a los próximos, únete con la Mentoría o compra el acceso a los en vivo.'), cta: 'Ver opciones', url: SITE + '/app/sesiones' }) },
+      body: P('Hola ' + n0 + ', esta semana operamos en vivo 3 veces:') + M.bl(['Sesión de Nueva York', 'Nueva York: oro', 'Cierre semanal']) + P('Para entrar a los próximos, únete con la Mentoría o compra el acceso a los en vivo.'), cta: 'Ver opciones', url: SITE + '/app/sesiones' }) },
   { key: 'aviso', who: 'El grupo que elijas al mandar un aviso en Admin > Avisos con la opción de correo.', name: 'Aviso por correo', when: 'Cuando mandas un aviso con correo', subject: 'Cambio de horario del en vivo',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Cambio de horario del en vivo', body: P('Este jueves el en vivo empieza a las 9 am.'), cta: 'Abrir la plataforma', url: SITE + '/app' }) },
   { key: 'ren', who: 'Alumnos con renovación automática encendida, 5 días antes del cobro. Una vez por cobro.', name: 'Tu renovación es pronto', when: '5 días antes de renovar', subject: 'Tu renovación es el 24 dic',

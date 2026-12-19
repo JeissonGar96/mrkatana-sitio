@@ -23,44 +23,52 @@ const bajaUrl = e => SITE + '/api/notify-live?baja=' + encodeURIComponent(e) + '
 // (mismo diseño y textos que el envío real; si cambias un correo, cambia también su ejemplo aquí).
 const n0 = 'Carlos', P = M.p, B = M.b;
 const AUTO = [
-  { key: 'live', name: 'En vivo ahora', when: 'Cuando empieza un en vivo', subject: 'En vivo ahora: Sesión de Londres',
+  { key: 'live', who: 'Alumnos con acceso al en vivo (y tú), que no apagaron el aviso por correo.', name: 'En vivo ahora', when: 'Cuando empieza un en vivo', subject: 'En vivo ahora: Sesión de Londres',
     sample: () => M.page({ art: 'live', eyebrow: 'En vivo ahora', title: 'Sesión de Londres', sub: 'Acaba de empezar. Entra desde tu panel.',
       body: P('Hola ' + n0 + ', ya estamos operando en vivo. Entra ahora y sigue la sesión desde la plataforma, sin otros links.', true), cta: 'Entrar al en vivo', url: SITE + '/app/sesiones' }) },
-  { key: 'week', name: 'Resumen de la semana', when: 'Sábados 6 pm, a cuentas gratis', subject: 'Esta semana hubo 3 en vivos y te los perdiste',
+  { key: 'week', who: 'Cuentas gratis con foto de perfil que no apagaron los avisos de en vivo. Solo si esa semana hubo en vivos.', name: 'Resumen de la semana', when: 'Sábados 6 pm, a cuentas gratis', subject: 'Esta semana hubo 3 en vivos y te los perdiste',
     sample: () => M.page({ art: 'week', eyebrow: 'Resumen de la semana', title: 'Esta semana hubo<br>3 en vivos', sub: 'Esto es lo que operamos en directo.',
       body: P('Hola ' + n0 + ', esta semana operamos en vivo 3 veces:') + M.bl(['Sesión de Londres', 'Nueva York: oro', 'Cierre semanal']) + P('Para entrar a los próximos, únete con la Mentoría o compra el acceso a los en vivo.'), cta: 'Ver opciones', url: SITE + '/app/sesiones' }) },
-  { key: 'aviso', name: 'Aviso por correo', when: 'Cuando mandas un aviso con correo', subject: 'Cambio de horario del en vivo',
+  { key: 'aviso', who: 'El grupo que elijas al mandar un aviso en Admin > Avisos con la opción de correo.', name: 'Aviso por correo', when: 'Cuando mandas un aviso con correo', subject: 'Cambio de horario del en vivo',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Cambio de horario del en vivo', body: P('Este jueves el en vivo empieza a las 9 am.'), cta: 'Abrir la plataforma', url: SITE + '/app' }) },
-  { key: 'ren', name: 'Tu renovación es pronto', when: '5 días antes de renovar', subject: 'Tu renovación es el 24 dic',
+  { key: 'ren', who: 'Alumnos con renovación automática encendida, 5 días antes del cobro. Una vez por cobro.', name: 'Tu renovación es pronto', when: '5 días antes de renovar', subject: 'Tu renovación es el 24 dic',
     sample: () => M.page({ art: 'ren', eyebrow: 'Tu membresía', title: 'Tu renovación es el<br>24 dic', sub: 'No tienes que hacer nada.',
       body: P(n0 + ', se renuevan tus clases en vivo con tu tarjeta guardada:') + M.box([['Servicio', 'Clases en vivo'], ['Fecha', '24 dic'], ['Monto', '$100 USD']]) + P('Si prefieres no renovar, apágalo antes de esa fecha en Ajustes, Membresía y pagos.'), cta: 'Ver mi membresía', url: SITE + '/app/perfil' }) },
-  { key: 'renf', name: 'No pudimos cobrar la renovación', when: 'Si el banco rechaza la renovación', subject: 'No pudimos cobrar tu renovación',
+  { key: 'renf', who: 'La persona a la que su banco le rechazó la renovación. Se reintenta 3 veces.', name: 'No pudimos cobrar la renovación', when: 'Si el banco rechaza la renovación', subject: 'No pudimos cobrar tu renovación',
     sample: () => M.page({ art: 'renf', eyebrow: 'Tu membresía', title: 'No pudimos cobrar<br>tu renovación', sub: 'Tu banco no aprobó el pago.',
       body: P(n0 + ', intentamos cobrar ' + B('$100 USD') + ' para renovar tus clases en vivo, pero tu banco no lo aprobó.') + P('Lo intentaremos de nuevo en 2 días. Si quieres, puedes renovar ahora con otra tarjeta desde tu panel.'), cta: 'Renovar desde mi panel', url: SITE + '/app/sesiones', note: 'Después de 3 intentos se apaga la renovación automática.' }) },
-  { key: 'cuo', name: 'Tu cuota es pronto', when: '5 días antes de cada cuota', subject: 'Tu cuota 2 de 3 es el 24 dic',
+  { key: 'cuo', who: 'Alumnos con plan de pago, 5 días antes de cada cuota. Una vez por cuota.', name: 'Tu cuota es pronto', when: '5 días antes de cada cuota', subject: 'Tu cuota 2 de 3 es el 24 dic',
     sample: () => M.page({ art: 'cuo', eyebrow: 'Tu plan de pago', title: 'Tu cuota 2 de 3 es el<br>24 dic', sub: 'Se cobra sola con tu tarjeta guardada.',
       body: P(n0 + ', este es el detalle de tu próxima cuota:') + M.box([['Programa', 'Mentoría'], ['Cuota', '2 de 3'], ['Fecha', '24 dic'], ['Monto', '$200 USD']]) + P('No tienes que hacer nada. Si quieres usar otra tarjeta, cámbiala en Ajustes, Membresía y pagos.'), cta: 'Ver mi membresía', url: SITE + '/app/perfil' }) },
-  { key: 'cuof', name: 'No pudimos cobrar la cuota', when: 'Si el banco rechaza una cuota', subject: 'No pudimos cobrar tu cuota 2 de 3',
+  { key: 'cuof', who: 'La persona a la que su banco le rechazó una cuota.', name: 'No pudimos cobrar la cuota', when: 'Si el banco rechaza una cuota', subject: 'No pudimos cobrar tu cuota 2 de 3',
     sample: () => M.page({ art: 'cuof', eyebrow: 'Tu plan de pago', title: 'No pudimos cobrar<br>tu cuota 2 de 3', sub: 'Tu banco no aprobó el pago.',
       body: P(n0 + ', intentamos cobrar ' + B('$200 USD') + ' (cuota 2 de 3 de Mentoría), pero tu banco no lo aprobó.') + P('Lo intentaremos de nuevo en 2 días. Si quieres usar otra tarjeta, cámbiala en Ajustes, Membresía y pagos.'), cta: 'Ver mi membresía', url: SITE + '/app/perfil' }) },
-  { key: 'rank', name: 'Entra al ranking del mes', when: 'A inicio de mes, si no eligió cuenta', subject: 'Conecta tu cuenta y entra al ranking de diciembre',
+  { key: 'rank', who: 'Al inicio del mes, quien aún no eligió su cuenta del ranking y no tiene avisos en el celular.', name: 'Entra al ranking del mes', when: 'A inicio de mes, si no eligió cuenta', subject: 'Conecta tu cuenta y entra al ranking de diciembre',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Ranking de diciembre', title: 'Conecta tu cuenta y entra al ranking de diciembre', body: P('Conecta gratis tu cuenta de Exness o Funding Pips en el Journal y elígela para participar: cuentan tus operaciones desde el 1 de diciembre.'), cta: 'Conectar mi cuenta', url: SITE + '/app' }) },
-  { key: 'kairus', name: 'Tu prueba de Kairus termina', when: 'El día 6 de la prueba gratis', subject: 'Tu prueba de Kairus termina mañana',
+  { key: 'kairus', who: 'Quien está en el día 6 de su prueba gratis de Kairus. Una sola vez.', name: 'Tu prueba de Kairus termina', when: 'El día 6 de la prueba gratis', subject: 'Tu prueba de Kairus termina mañana',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Indicador Kairus', title: 'Tu prueba termina<br>mañana', sub: 'Te queda un día de Kairus gratis.',
       body: P('Hola ' + B(n0) + ', mañana termina tu prueba gratis de ' + B('Kairus') + ' y TradingView te quitará el acceso.', true) + P('Si te sirvió, actívalo desde ' + B('Herramientas') + ' para seguir usándolo. Si lo compras hoy, el tiempo se suma al final de tu prueba y no pierdes ningún día.', true), cta: 'Activar Kairus', url: SITE + '/app/herramientas/kairus', note: 'Desde $75 al mes.' }) },
-  { key: 'wixr', name: 'Crea tu contraseña', when: 'Contactos de Wix, al mes sin entrar', subject: 'No olvides crear tu contraseña',
+  { key: 'wixr', who: 'Contactos de Wix que a los 30 días aún no crearon su contraseña.', name: 'Crea tu contraseña', when: 'Contactos de Wix, al mes sin entrar', subject: 'No olvides crear tu contraseña',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta gratis<br>te está esperando', body: P('Hola, hace un mes te dejamos una cuenta gratis en la nueva plataforma de Mr Katana. Solo falta que crees tu contraseña para empezar a usar el journal automático, el ranking con premios y el calendario económico.', true), cta: 'Crear mi contraseña', url: SITE + '/login', note: 'Toma menos de un minuto.' }) },
-  { key: 'wixw', name: 'Tu cuenta se cerrará', when: 'Contactos de Wix, a los 53 días sin entrar', subject: 'Tu cuenta de Mr Katana se cerrará el 26 dic',
+  { key: 'wixw', who: 'Contactos de Wix que a los 53 días aún no entraron (su cuenta se cierra a los 60).', name: 'Tu cuenta se cerrará', when: 'Contactos de Wix, a los 53 días sin entrar', subject: 'Tu cuenta de Mr Katana se cerrará el 26 dic',
     sample: () => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: 'Tu cuenta se cerrará<br>por inactividad', body: P('Hola, hace casi 2 meses te dejamos una cuenta gratis en la nueva plataforma de Mr Katana, pero todavía no has entrado. Si no la activas, la cerraremos el ' + B('26 dic') + ' y borraremos tus datos.', true) + P('Si quieres conservarla, solo crea tu contraseña. Toma menos de un minuto.', true), cta: 'Crear mi contraseña', url: SITE + '/login' }) },
-  { key: 'navidad', name: 'Promo Navidad 50%', when: 'Campaña: la envías tú desde Avisos', subject: 'Última promoción: la Mentoría a $300 por Navidad', campaign: true, sample: () => M.navidad('#') },
-  { key: 'launch', name: 'Lanzamiento de la plataforma', when: 'Una sola vez (ya se envió)', subject: 'Ya abrimos tu nueva plataforma de trading', done: true, sample: () => M.launch('users') },
-  { key: 'wix', name: 'Contactos antiguos de Wix', when: 'Una sola vez (ya se envió)', subject: 'Actualizamos nuestra página: tu cuenta gratis ya está lista', done: true, sample: () => M.launch('wix', '#', 'correo@ejemplo.com') }
+  { key: 'navidad', who: 'Registrados que no tienen la Academia ni el lifetime, sin bajas. Cada persona una sola vez.', name: 'Promo Navidad 50%', when: 'Campaña: la envías tú desde Avisos', subject: 'Última promoción: la Mentoría a $300 por Navidad', campaign: true, sample: () => M.navidad('#') },
+  { key: 'launch', who: 'Todos los registrados, una sola vez.', name: 'Lanzamiento de la plataforma', when: 'Una sola vez (ya se envió)', subject: 'Ya abrimos tu nueva plataforma de trading', done: true, sample: () => M.launch('users') },
+  { key: 'wix', who: 'Los contactos antiguos de Wix del archivo que subiste, una sola vez.', name: 'Contactos antiguos de Wix', when: 'Una sola vez (ya se envió)', subject: 'Actualizamos nuestra página: tu cuenta gratis ya está lista', done: true, sample: () => M.launch('wix', '#', 'correo@ejemplo.com') }
 ];
 
-async function bump(sb, key, n) {
-  if (!n) return;
-  if (!sb) { if (!process.env.SUPABASE_SERVICE_KEY) return; sb = createClient(SB_URL, process.env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false } }); }
+const svc = sb => sb || (process.env.SUPABASE_SERVICE_KEY ? createClient(SB_URL, process.env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false } }) : null);
+// Suma al contador y guarda a quién le llegó (historial en mail_log)
+async function bump(sb, key, n, to) {
+  if (!n || !(sb = svc(sb))) return;
   try { await sb.rpc('mail_bump', { k: key, n, d: today() }); } catch (e) { /* el contador nunca frena un envío */ }
+  const list = [].concat(to || []).flat().filter(Boolean).slice(0, n);
+  if (list.length) { try { await sb.from('mail_log').insert(list.map(e => ({ key, email: String(e).trim().toLowerCase() }))); } catch (e) {} }
+}
+// ¿Está activo este correo automático? (se pausa en Admin > Correos)
+async function on(sb, key) {
+  if (!(sb = svc(sb))) return true;
+  try { const r = await sb.from('mail_stats').select('paused').eq('key', key).maybeSingle(); return !(r.data && r.data.paused); } catch (e) { return true; }
 }
 
 // Personas de un grupo (mismas reglas que Admin > Avisos), sin bajas ni quienes apagaron "Avisos de Mr Katana"
@@ -104,8 +112,8 @@ async function navidadList(sb) {
   const st = ((await sb.from('site_settings').select('theme').eq('id', 7).maybeSingle()).data || {}).theme || {};
   const noNews = new Set(((await sb.from('user_settings').select('id, notify_news').eq('notify_news', false)).data || []).map(s => s.id));
   const now = Date.now(), seen = new Set();
-  const pr = (await sb.from('profiles').select('id, email, full_name, role, membership_end').order('created_at')).data || [];
-  const all = pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff' && !noNews.has(p.id) && !(p.membership_end && new Date(p.membership_end).getTime() > now))
+  const pr = (await sb.from('profiles').select('id, email, full_name, role, plan, membership_end').order('created_at')).data || [];
+  const all = pr.filter(p => p.email && p.role !== 'admin' && p.role !== 'staff' && !noNews.has(p.id) && !/^formacion/.test(p.plan || '') && !(p.membership_end && new Date(p.membership_end).getTime() > now))
     .map(p => ({ e: p.email.trim().toLowerCase(), n: String(p.full_name || '').trim() })).filter(p => !off.has(p.e) && !seen.has(p.e) && seen.add(p.e));
   return { all, done: new Set(st.navidad || []), st };
 }
@@ -122,7 +130,7 @@ async function drain(sb, c, budget) {
   if (sent) { upd.sent = (c.sent || 0) + sent; upd.last_at = new Date().toISOString(); }
   if (!rest.length && (c.mode === 'now' || c.mode === 'at')) { upd.active = false; upd.done = true; }
   await sb.from('mail_custom').update(upd).eq('id', c.id);
-  if (sent) await bump(sb, 'c:' + c.id, sent);
+  if (sent) await bump(sb, 'c:' + c.id, sent, take.map(t => t.e));
   return sent;
 }
 
@@ -154,13 +162,13 @@ async function tick(sb) {
 
 const FIELDS = ['name', 'subject', 'html', 'aud', 'mode', 'run_at', 'wd', 'hr'];
 async function list(sb) {
-  const st = {}; ((await sb.from('mail_stats').select('key, sent, last_at')).data || []).forEach(s => { st[s.key] = s; });
+  const st = {}; ((await sb.from('mail_stats').select('key, sent, last_at, paused')).data || []).forEach(s => { st[s.key] = s; });
   const cu = (await sb.from('mail_custom').select('id, name, subject, html, aud, mode, run_at, wd, hr, active, done, sent, last_at, queue').order('created_at', { ascending: false })).data || [];
   const nv = await navidadList(sb);
   return {
     today: (st['d:' + today()] || {}).sent || 0, cap: DAY, left: Math.max(0, CAP - ((st['d:' + today()] || {}).sent || 0)),
     campaigns: [{ key: 'navidad', name: 'Promo Navidad 50%', sub: 'Mentoría a $300 con el código NAVIDAD50, hasta el 31 de diciembre', total: nv.all.length, sent: nv.all.filter(p => nv.done.has(p.e)).length, last: nv.st.navidad_at || null }],
-    auto: AUTO.filter(a => !a.campaign).map(a => ({ key: a.key, name: a.name, when: a.when, active: !a.done, campaign: !!a.campaign, sent: (st[a.key] || {}).sent || 0, last: (st[a.key] || {}).last_at || null })),
+    auto: AUTO.filter(a => !a.campaign).map(a => ({ key: a.key, name: a.name, when: a.when, active: !a.done && !(st[a.key] || {}).paused, campaign: !!a.campaign, sent: (st[a.key] || {}).sent || 0, last: (st[a.key] || {}).last_at || null })),
     custom: cu.map(c => Object.assign({}, c, { queue: undefined, pending: (c.queue || []).length }))
   };
 }
@@ -180,6 +188,20 @@ async function api(req, res) {
   if (act === 'preview') {
     const a = AUTO.find(x => x.key === body.key); if (!a) return res.status(404).json({ error: 'no' });
     return res.status(200).json({ name: a.name, subject: a.subject, html: a.sample() });
+  }
+  if (act === 'auto') {
+    const a = AUTO.find(x => x.key === body.key); if (!a) return res.status(404).json({ error: 'no' });
+    const lg = (await sb.from('mail_log').select('email, sent_at').eq('key', a.key).order('sent_at', { ascending: false }).limit(200)).data || [];
+    const em = [...new Set(lg.map(x => x.email))], nm = {};
+    if (em.length) ((await sb.from('profiles').select('email, full_name').in('email', em)).data || []).forEach(p => { nm[String(p.email).toLowerCase()] = p.full_name; });
+    return res.status(200).json({ key: a.key, name: a.name, when: a.when, who: a.who, done: !!a.done, paused: !(await on(sb, a.key)),
+      log: lg.map(x => ({ e: x.email, n: nm[x.email] || '', at: x.sent_at })) });
+  }
+  if (act === 'toggle') {
+    const a = AUTO.find(x => x.key === body.key); if (!a || a.done || a.campaign) return res.status(400).json({ error: 'no' });
+    const r = await sb.from('mail_stats').upsert({ key: a.key, paused: !body.on }, { onConflict: 'key' });
+    if (r.error) return res.status(500).json({ error: r.error.message });
+    return res.status(200).json({ ok: true, list: await list(sb) });
   }
   if (act === 'who') {
     const left = await budget(sb);
@@ -213,4 +235,4 @@ async function api(req, res) {
   return res.status(200).json({ ok: true, list: await list(sb) });
 }
 
-module.exports = { bump, api, tick, AUTO, navidadList, budget };
+module.exports = { bump, on, api, tick, AUTO, navidadList, budget };

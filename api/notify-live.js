@@ -83,8 +83,8 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Email (Resend)
-    if (process.env.RESEND_API_KEY) {
+    // Email (Resend), salvo que esté pausado en Admin > Correos
+    if (process.env.RESEND_API_KEY && await require('./_mails').on(sb, 'live')) {
       const from = process.env.MAIL_FROM || 'Mr Katana FX <noreply@mrkatanafx.com>';
       const mails = people.filter(p => wantMail(p) && p.email).map(p => ({
         from, to: [p.email], subject: 'En vivo ahora: ' + title,
@@ -99,7 +99,7 @@ module.exports = async function handler(req, res) {
         });
         if (r.ok) mailSent += mails.slice(i, i + 100).length;
       }
-      await require('./_mails').bump(sb, 'live', mailSent);
+      await require('./_mails').bump(sb, 'live', mailSent, mails.map(m => m.to[0]));
     }
 
     return res.status(200).json({ ok: true, push: pushSent, email: mailSent });
@@ -131,7 +131,7 @@ async function weekly(req, res) {
   const off = new Set(st.filter(x => x.notify_live_email === false).map(x => x.id));
   const n = lives.length;
   const from = process.env.MAIL_FROM || 'Mr Katana FX <noreply@mrkatanafx.com>';
-  const mails = free.filter(p => !off.has(p.id)).map(p => ({
+  const mails = !(await require('./_mails').on(sb, 'week')) ? [] : free.filter(p => !off.has(p.id)).map(p => ({
     from, to: [p.email], subject: n === 1 ? 'Esta semana hubo 1 en vivo y te lo perdiste' : 'Esta semana hubo ' + n + ' en vivos y te los perdiste',
     html: M.page({ art: 'week', eyebrow: 'Resumen de la semana', title: n === 1 ? 'Esta semana hubo<br>1 en vivo' : 'Esta semana hubo<br>' + n + ' en vivos', sub: 'Esto es lo que operamos en directo.',
       body: M.p('Hola ' + esc((p.full_name || '').split(' ')[0] || '') + ', esta semana operamos en vivo ' + (n === 1 ? '1 vez' : n + ' veces') + ':') + M.bl(lives.slice(0, 6).map(x => esc(x.title || 'Sesión en vivo'))) +
@@ -146,7 +146,7 @@ async function weekly(req, res) {
     });
     if (r.ok) sent += mails.slice(i, i + 100).length;
   }
-  await require('./_mails').bump(sb, 'week', sent);
+  await require('./_mails').bump(sb, 'week', sent, mails.map(m => m.to[0]));
   return res.status(200).json({ ok: true, lives: n, email: sent, week: wk });
 }
 
@@ -173,7 +173,7 @@ async function launchMail(req, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
-    await require('./_mails').bump(sb, 'launch', sent);
+    await require('./_mails').bump(sb, 'launch', sent, list);
     return sent;
   };
   if (body.promo) return await promoMail(sb, body, u.user.email || me.email, from, res);
@@ -200,7 +200,7 @@ async function promoMail(sb, body, adminEmail, from, res) {
   const now90 = left.slice(0, await MS.budget(sb)); // nunca pasa el cupo del día (90, contando los demás correos de hoy)
   let sent = 0;
   if (now90.length && await post(now90.map(mail))) {
-    sent = now90.length; now90.forEach(e => done.add(e)); await MS.bump(sb, 'navidad', sent);
+    sent = now90.length; now90.forEach(e => done.add(e)); await MS.bump(sb, 'navidad', sent, now90);
     await sb.from('site_settings').upsert({ id: 7, theme: Object.assign({}, st, { navidad: [...done], navidad_at: new Date().toISOString() }), updated_at: new Date().toISOString() });
   }
   return res.status(200).json({ ok: true, promo: true, total: all.length, sent, left: left.length - sent });
@@ -218,7 +218,7 @@ async function wixMail(sb, body, adminEmail, from, res) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) sent += batch.length;
     }
-    await require('./_mails').bump(sb, 'wix', sent);
+    await require('./_mails').bump(sb, 'wix', sent, list);
     return sent;
   };
   if (body.test) return res.status(200).json({ ok: true, test: true, sent: await sendTo([adminEmail].filter(Boolean)) });

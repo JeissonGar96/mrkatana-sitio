@@ -83,7 +83,7 @@ async function pushPending(sb) {
         .catch(e => { if (e.statusCode === 404 || e.statusCode === 410) return sb.from('push_subscriptions').delete().eq('id', s.id); });
     })));
   }
-  if (process.env.RESEND_API_KEY && mails.length) {
+  if (process.env.RESEND_API_KEY && mails.length && await require('./_mails').on(sb, 'aviso')) {
     const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const html = n => M.page({ art: 'aviso', eyebrow: 'Mr Katana FX', title: esc(n.title), body: '<div style="white-space:pre-line;">' + M.p(esc(n.body)) + '</div>', cta: 'Abrir la plataforma', url: SITE + '/app' });
     for (let i = 0; i < mails.length; i += 100) {
@@ -91,7 +91,7 @@ async function pushPending(sb) {
       const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
       if (r && r.ok) mailed += batch.length;
     }
-    await require('./_mails').bump(sb, 'aviso', mailed);
+    await require('./_mails').bump(sb, 'aviso', mailed, mails.map(m => m.p.email));
   }
   return { pushed, mailed, items: list.length };
 }
@@ -258,11 +258,13 @@ async function wixClean(sb) {
         cta: 'Crear mi contraseña', url: crear, note: 'Toma menos de un minuto.' }) });
     }
   }
+  const wOn = await require('./_mails').on(sb, 'wixw'), rOn = await require('./_mails').on(sb, 'wixr');
+  const keep = mails.filter(m => /cerrar/.test(m.subject) ? wOn : rOn); mails.length = 0; mails.push(...keep);
   if (process.env.RESEND_API_KEY && mails.length) {
     for (let i = 0; i < mails.length; i += 100) {
       const batch = mails.slice(i, i + 100).map(m => Object.assign({ from: 'Mr Katana FX <noreply@mrkatanafx.com>' }, m));
       const w = batch.filter(m => /cerrar/.test(m.subject)).length;
-      await require('./_mails').bump(sb, 'wixw', w); await require('./_mails').bump(sb, 'wixr', batch.length - w);
+      await require('./_mails').bump(sb, 'wixw', w, batch.filter(m => /cerrar/.test(m.subject)).map(m => m.to)); await require('./_mails').bump(sb, 'wixr', batch.length - w, batch.filter(m => !/cerrar/.test(m.subject)).map(m => m.to));
       await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
     }
   }
@@ -301,11 +303,11 @@ async function pickRemind(sb) {
   // Correo solo a quien no tiene avisos en el celular (app instalada con avisos activados)
   const subs = (await sb.from('push_subscriptions').select('user_id').in('user_id', who.map(p => p.id))).data || [];
   const push = new Set(subs.map(s => s.user_id));
-  const mails = who.filter(p => p.email && !push.has(p.id));
+  const mails = !(await require('./_mails').on(sb, 'rank')) ? [] : who.filter(p => p.email && !push.has(p.id));
   if (process.env.RESEND_API_KEY && mails.length) {
     const batch = mails.map(p => { const m = msg(p); return { from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: m.title,
       html: M.page({ art: 'aviso', eyebrow: 'Ranking de ' + mes, title: M.esc(m.title), body: M.p(M.esc(m.body)), cta: hasAcc.has(p.id) ? 'Elegir mi cuenta' : 'Conectar mi cuenta', url: SITE + '/app' }) }; });
-    await require('./_mails').bump(sb, 'rank', batch.length);
+    await require('./_mails').bump(sb, 'rank', batch.length, batch.map(m => m.to[0]));
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }
   return who.length;
@@ -326,14 +328,14 @@ async function kairusTrial(sb) {
   const title = 'Tu prueba de Kairus termina mañana', body = 'Si te gustó, actívalo desde Herramientas para no perder el acceso. El tiempo se suma al final de tu prueba.';
   await add(sb, todo.map(x => ({ user_id: x.user_id, kind: 'exp', link: 'herramientas', dedupe: 'kt:' + x.user_id, title, body })));
   const pf = (await sb.from('profiles').select('id, email, full_name').in('id', todo.map(x => x.user_id))).data || [];
-  const mails = pf.filter(p => p.email);
+  const mails = !(await require('./_mails').on(sb, 'kairus')) ? [] : pf.filter(p => p.email);
   if (process.env.RESEND_API_KEY && mails.length) {
     const batch = mails.map(p => ({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [p.email], subject: title,
       html: M.page({ art: 'aviso', eyebrow: 'Indicador Kairus', title: 'Tu prueba termina<br>mañana', sub: 'Te queda un día de Kairus gratis.',
         body: M.p('Hola' + (p.full_name ? ' ' + M.b(M.esc(String(p.full_name).split(' ')[0])) : '') + ', mañana termina tu prueba gratis de ' + M.b('Kairus') + ' y TradingView te quitará el acceso.', true) +
           M.p('Si te sirvió, actívalo desde ' + M.b('Herramientas') + ' para seguir usándolo. Si lo compras hoy, el tiempo se suma al final de tu prueba y no pierdes ningún día.', true),
         cta: 'Activar Kairus', url: SITE + '/app/herramientas/kairus', note: 'Desde $75 al mes.' }) }));
-    await require('./_mails').bump(sb, 'kairus', batch.length);
+    await require('./_mails').bump(sb, 'kairus', batch.length, batch.map(m => m.to[0]));
     await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => null);
   }
   return todo.length;

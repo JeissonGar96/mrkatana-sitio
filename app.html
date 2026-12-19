@@ -7781,6 +7781,7 @@ function _mlCss() {
     '.ml-pv .mk-modal-box{max-width:680px;padding:20px;}.ml-pv h4{margin:0 40px 4px 0;font-size:.95rem;}.ml-pv p{margin:0 0 14px;font-size:.78rem;color:var(--c-muted);}' +
     '.ml-cp{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--k-line);margin-top:10px;}.ml-cp b{display:block;font-size:.95rem;}.ml-cp small{color:var(--c-muted);font-size:.76rem;}' +
     '.ml-cpb{display:flex;gap:8px;flex-wrap:wrap;}.ml-cpn{font-size:.82rem;color:var(--c-text2);margin:12px 0 0;}.ml-cpn b{color:var(--c-text);}' +
+    '.ml-kv{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px 14px;font-size:.82rem;margin:12px 0 16px;}.ml-kv span{color:var(--c-muted);}.ml-kv div{color:var(--c-text);line-height:1.45;}' +
     '.ml-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:var(--c-muted);margin:0 0 12px;}.ml-sum b{color:var(--c-text);}' +
     '.ml-wl{max-height:55vh;overflow-y:auto;border-top:1px solid var(--k-line);}.ml-wr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--k-line);font-size:.8rem;}' +
     '.ml-wr b{display:block;font-weight:600;}.ml-wr small{color:var(--c-muted);font-size:.74rem;word-break:break-all;}.ml-wr span{color:var(--c-text2);white-space:nowrap;}.ml-wr.off{opacity:.55;}' +
@@ -7838,8 +7839,8 @@ function _mlDraw() {
     ((d.custom || []).length ? head + d.custom.map(function(c, i) { var s = _mlState(c);
       return row(c.name, _mlWhen(c) + ' · ' + s[0], s[1], c.sent, c.last, '<button class="ml-lk" onclick="_mlEdit(' + i + ')">Abrir</button>'); }).join('')
       : '<div class="ml-empty">Todavía no has creado ningún correo.</div>') + '</div>' +
-    '<div class="ml-card"><div class="ml-hd"><div><div class="ml-t">Automáticos de la plataforma</div><p>Salen solos cuando pasa algo. Toca Ver para ver el diseño.</p></div></div>' + head +
-    (d.auto || []).map(function(a) { return row(a.name, a.when, a.active === false ? 'off' : '', a.sent, a.last, '<button class="ml-lk" onclick="_mlView(\'' + a.key + '\')">Ver</button>'); }).join('') + '</div>';
+    '<div class="ml-card"><div class="ml-hd"><div><div class="ml-t">Automáticos de la plataforma</div><p>Salen solos cuando pasa algo. Toca Abrir para ver a quién le llega, pausarlo o ver el diseño.</p></div></div>' + head +
+    (d.auto || []).map(function(a) { return row(a.name, a.when + (a.active === false && !/sola vez/.test(a.when) ? ' · Pausado' : ''), a.active === false ? 'off' : '', a.sent, a.last, '<button class="ml-lk" onclick="_mlAuto(\'' + a.key + '\')">Abrir</button>'); }).join('') + '</div>';
 }
 function _mlModal(title, sub, html) {
   var md = document.createElement('div'); md.className = 'mk-modal ml-pv';
@@ -7875,6 +7876,32 @@ async function _mlPromo(test, btn) {
     tst(test ? 'Te enviamos una prueba a tu correo' : 'Enviados ' + (j.sent || 0) + '. Faltan ' + (j.left || 0) + '.');
   } catch (e) { tst('No se pudo enviar. Intenta de nuevo.', true); }
   btn.disabled = false; if (!test) rAdmMails();
+}
+function _mlAuto(key) {
+  var md = document.createElement('div'); md.className = 'mk-modal ml-pv';
+  md.innerHTML = '<div class="mk-modal-box" role="dialog" aria-modal="true"><button class="mk-modal-x" aria-label="Cerrar">×</button><div id="ml-au"><div class="mk-skel" style="height:140px;border-radius:12px;"></div></div></div>';
+  md.addEventListener('click', function(e) { if (e.target === md || e.target.classList.contains('mk-modal-x')) md.remove(); });
+  document.body.appendChild(md);
+  var draw = function(a) {
+    var fd = function(t) { return new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+    md.querySelector('#ml-au').innerHTML = '<h4>' + _mlEsc(a.name) + '</h4>' +
+      '<div class="ml-kv"><span>Cuándo</span><div>' + _mlEsc(a.when) + '</div><span>A quién</span><div>' + _mlEsc(a.who) + '</div></div>' +
+      '<div class="ml-acts" style="margin:4px 0 18px;"><button class="ml-b o" data-v>Ver diseño</button>' +
+      (a.done ? '' : '<button class="ml-b' + (a.paused ? '' : ' o') + '" data-t>' + (a.paused ? 'Activar' : 'Pausar') + '</button>') + '</div>' +
+      (a.done ? '' : '<p style="margin:-8px 0 16px;">' + (a.paused ? 'Pausado: no se le envía a nadie hasta que lo actives.' : 'Activo: se envía solo cuando se cumple la regla.') + '</p>') +
+      '<div class="ml-t">Se le envió a (' + a.log.length + (a.log.length >= 200 ? '+' : '') + ')</div>' +
+      (a.log.length ? '<div class="ml-wl">' + a.log.map(function(x) { return '<div class="ml-wr"><div><b>' + _mlEsc(x.n || x.e.split('@')[0]) + '</b><small>' + _mlEsc(x.e) + '</small></div><span>' + fd(x.at) + '</span></div>'; }).join('') + '</div>'
+        : '<p>Todavía no hay envíos registrados. El historial empezó el 19 de diciembre.</p>');
+    md.querySelector('[data-v]').onclick = function() { _mlView(key); };
+    var t = md.querySelector('[data-t]');
+    if (t) t.onclick = function() {
+      if (!a.paused && !confirm('¿Pausar "' + a.name + '"? Nadie lo recibirá hasta que lo actives de nuevo.')) return;
+      t.disabled = true;
+      _mlApi({ act: 'toggle', key: key, on: a.paused }).then(function(r) { a.paused = !a.paused; tst(a.paused ? 'Correo pausado' : 'Correo activado'); _ml.d = r.list || _ml.d; _mlDraw(); draw(a); })
+        .catch(function() { t.disabled = false; tst('No se pudo cambiar. Intenta de nuevo.', true); });
+    };
+  };
+  _mlApi({ act: 'auto', key: key }).then(draw).catch(function() { md.querySelector('#ml-au').innerHTML = '<p>No se pudo cargar.</p>'; });
 }
 function _mlView(key) {
   _mlApi({ act: 'preview', key: key }).then(function(r) { _mlModal(r.name, 'Asunto: ' + r.subject, r.html); }).catch(function() { tst('No se pudo abrir la vista previa', true); });

@@ -20,13 +20,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '
 function fdate(d) { return new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' }); }
 
 async function mail(to, subject, html) {
-  if (!process.env.RESEND_API_KEY || !to) return false;
+  const key = subject.indexOf('Tu renovación') === 0 ? 'ren' : 'renf';
+  if (!process.env.RESEND_API_KEY || !to || !(await require('./_mails').on(null, key))) return false;
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: 'Mr Katana FX <noreply@mrkatanafx.com>', to: [to], subject,
       html })
   }).catch(() => null);
-  if (r && r.ok) await require('./_mails').bump(null, subject.indexOf('Tu renovación') === 0 ? 'ren' : 'renf', 1);
+  if (r && r.ok) await require('./_mails').bump(null, key, 1, [to]);
   return !!(r && r.ok);
 }
 const btn = (t, href) => '<p><a href="' + href + '" style="display:inline-block;background:#c9a646;color:#111;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">' + t + '</a></p>';

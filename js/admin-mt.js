@@ -235,3 +235,22 @@ function _renderSchModalList(students) {
       '<span class="mt-ch">' + MT_IC.chev.replace('m6 9 6 6 6-6', 'm9 6 6 6-6 6') + '</span></div>';
   }).join('');
 }
+
+// Mismo estilo en todo el Admin: pestañas internas como píldoras (igual que las de arriba) con fondo que se desliza,
+// y botones redondeados como el resto de la página.
+(function() {
+  if (document.getElementById('adm-uni-css')) return;
+  var st = document.createElement('style'); st.id = 'adm-uni-css';
+  st.textContent =
+    '.sec-admin .wp-subtabs,.sec-admin .adm-sub{border-bottom:0 !important;gap:8px !important;padding:2px 0 !important;margin-bottom:18px !important;}' +
+    '.sec-admin .wp-subtab-btn{border:1px solid var(--k-line) !important;border-radius:30px !important;padding:8px 16px !important;background:transparent !important;color:var(--c-text2) !important;font-size:.82rem !important;font-weight:600 !important;font-family:inherit !important;position:relative;z-index:1;flex-shrink:0;}' +
+    '.sec-admin .wp-subtab-btn:hover{color:var(--c-text) !important;}' +
+    '.sec-admin .wp-subtab-btn.active{color:var(--c-text) !important;border-color:rgba(var(--c-ov),.22) !important;}' +
+    '.sec-admin .wp-subtabs:not(.has-ink) .wp-subtab-btn.active,.sec-admin .adm-sub .wp-subtab-btn.active{background:rgba(var(--c-ov),.09) !important;}' +
+    '.sec-admin .wp-subtabs.has-ink .wp-ink{border-bottom:0 !important;background:rgba(var(--c-ov),.09);border-radius:30px !important;z-index:0;}' +
+    '.sec-admin .pl-btn,.sec-admin .mt-btn,.sec-admin .mt-go,.sec-admin .al-gmore button,.sec-admin #pp-new{border-radius:30px !important;}' +
+    '.sec-admin .mt-btn,.sec-admin .pl-btn{height:40px;padding:0 20px;font-size:.84rem;}' +
+    '.sec-admin .mt-ib,.sec-admin .pl-ib,.sec-admin .al-wa{border-radius:50% !important;}' +
+    '.sec-admin .al-sort,.sec-admin .al-vw{border-radius:30px !important;}.sec-admin .al-vw button{border-radius:30px !important;}';
+  document.head.appendChild(st);
+})();

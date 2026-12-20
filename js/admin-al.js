@@ -34,6 +34,7 @@ function _alCss() {
     '.al-sh{display:none;}.al-ci b.old{color:var(--c-muted);font-weight:500;}' +
     '.al-cm{font-size:.74rem;color:var(--c-muted);margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
     '.al-gmore{text-align:center;margin-top:16px;}.al-gmore button{height:40px;padding:0 18px;border-radius:12px;border:1px solid var(--k-line);background:none;color:var(--c-text2);font:600 .8rem inherit;font-family:inherit;cursor:pointer;}' +
+    '.al-ob{border:1px solid var(--k-line);border-radius:14px;padding:0 14px;}.al-ob .al-or{align-items:center;padding:12px 0;}.al-ob .al-or div{min-width:0;}.al-ob .al-or div b{display:block;font-weight:600;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.al-ob .al-or small{display:block;font-size:.72rem;color:var(--c-muted);margin-top:2px;}.al-ob .al-or>b{flex-shrink:0;}' +
     '.al-lines{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.82rem;color:var(--c-text2);}.al-lines b{color:var(--c-text);}' +
     // Ficha
     '.afa.al-f{width:min(640px,100%);}' +
@@ -54,7 +55,7 @@ function _alCss() {
     '.al-nt p{font-size:.76rem;color:var(--c-muted);margin:8px 0 0;}' +
     '.al-e{font-size:.8rem;color:var(--c-muted);padding:6px 0;}' +
     '@media(max-width:1100px){#a-st .as-head,#a-st .as-row{grid-template-columns:minmax(200px,2fr) 1.2fr 1fr 1fr 40px 18px;}#a-st .al-c-end{display:none;}}' +
-    '@media(max-width:860px){.al-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.al-card{padding:12px 10px;border-radius:16px;}.al-card .as-av{width:60px;height:60px;margin-bottom:10px;}.al-cm{display:none;}.al-ci{grid-template-columns:1fr;}.al-ci div{padding:7px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:6px;}.al-ci div+div{border-left:0;border-top:1px solid var(--k-line);}.al-ci small{font-size:.68rem;flex-shrink:0;}.al-ci b{font-size:.74rem;}.al-lg{display:none;}.al-sh{display:inline !important;}.al-ct .as-st{font-size:.72rem;}.al-bar .as-search{min-width:0;flex-basis:100%;}.al-sort{flex:1;}.al-k{grid-template-columns:repeat(3,minmax(0,1fr)) !important;}.al-k div:nth-child(3){border-left:1px solid var(--k-line) !important;}.al-k div{border-top:0 !important;padding:10px !important;}.al-k b{font-size:.82rem !important;}#a-st .as-row{grid-template-columns:minmax(0,1fr) auto 36px 16px;}#a-st .al-c-ls{display:none;}.al-k{grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 16px 4px;}.al-k div:nth-child(3){border-left:0;}.al-k div:nth-child(n+3){border-top:1px solid var(--k-line);}.al-hm{gap:2px;}.al-g{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}.al-g div{padding:10px 8px;}}';
+    '@media(max-width:860px){.al-f .wp-subtabs{justify-content:center !important;margin:16px 16px 0 !important;}.al-f .wp-subtab-btn{padding:10px 12px !important;}.al-g b{font-size:.98rem;}.al-g small{font-size:.68rem;line-height:1.25;display:block;}.al-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.al-card{padding:12px 10px;border-radius:16px;}.al-card .as-av{width:60px;height:60px;margin-bottom:10px;}.al-cm{display:none;}.al-ci{grid-template-columns:1fr;}.al-ci div{padding:7px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:6px;}.al-ci div+div{border-left:0;border-top:1px solid var(--k-line);}.al-ci small{font-size:.68rem;flex-shrink:0;}.al-ci b{font-size:.74rem;}.al-lg{display:none;}.al-sh{display:inline !important;}.al-ct .as-st{font-size:.72rem;}.al-bar .as-search{min-width:0;flex-basis:100%;}.al-sort{flex:1;}.al-k{grid-template-columns:repeat(3,minmax(0,1fr)) !important;}.al-k div:nth-child(3){border-left:1px solid var(--k-line) !important;}.al-k div{border-top:0 !important;padding:10px !important;}.al-k b{font-size:.82rem !important;}#a-st .as-row{grid-template-columns:minmax(0,1fr) auto 36px 16px;}#a-st .al-c-ls{display:none;}.al-k{grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 16px 4px;}.al-k div:nth-child(3){border-left:0;}.al-k div:nth-child(n+3){border-top:1px solid var(--k-line);}.al-hm{gap:2px;}.al-g{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}.al-g div{padding:10px 8px;}}';
   document.head.appendChild(st);
 }
 function _alAgo(day) {
@@ -205,10 +206,10 @@ function viewStudentProfile(id) {
       var pn = {}; (window._allPlans || []).forEach(function(pl) { pn[pl.id] = pl.name; });
       resumen =
         '<div class="al-sec"><div class="al-st">Avance del curso</div><div class="al-pr"><div class="bar"><i style="width:' + lp + '%"></i></div><span>' + X.lessons + ' de ' + X.lessons_total + ' lecciones</span></div></div>' +
-        '<div class="al-sec al-lines"><span><b>' + X.total_days + '</b> días en la página</span><span><b>' + X.journal + '</b> ' + (X.journal === 1 ? 'cuenta' : 'cuentas') + ' en journal</span><span><b>' + X.mtgs + '</b> ' + (X.mtgs === 1 ? 'reunión' : 'reuniones') + ' 1-1</span></div>' +
-        '<div class="al-sec"><div class="al-st">Compras en la página' + ((X.orders || []).length ? '<i>' + _alMoney(paid) + ' en total</i>' : '') + '</div>' + ((X.orders || []).length ? X.orders.map(function(o) {
+        '<div class="al-sec al-g"><div><b>' + X.total_days + '</b><small>Días en la página</small></div><div><b>' + X.journal + '</b><small>' + (X.journal === 1 ? 'Cuenta en journal' : 'Cuentas en journal') + '</small></div><div><b>' + X.mtgs + '</b><small>' + (X.mtgs === 1 ? 'Reunión 1-1' : 'Reuniones 1-1') + '</small></div></div>' +
+        '<div class="al-sec"><div class="al-st">Compras' + ((X.orders || []).length ? '<i>' + _alMoney(paid) + ' en total</i>' : '') + '</div>' + ((X.orders || []).length ? '<div class="al-ob">' + X.orders.map(function(o) {
           var it = (o.items || [])[0] || {}, name = it.name || pn[it.plan_id] || it.plan_id || 'Compra';
-          return '<div class="al-or"><span>' + _mkEsc(name) + ' · ' + _asDate(new Date(o.at)) + '</span><b>' + _alMoney(o.total) + '</b></div>'; }).join('')
+          return '<div class="al-or"><div><b>' + _mkEsc(name) + '</b><small>' + _asDate(new Date(o.at)) + '</small></div><b>' + _alMoney(o.total) + '</b></div>'; }).join('') + '</div>'
           : '<div class="al-e">Todavía no ha comprado en la página.</div>') + '</div>';
     }
     var accesos =
@@ -227,7 +228,7 @@ function viewStudentProfile(id) {
       '<div class="afa-cv"></div><div class="afa-hd">' + _asAv(p) + '<div class="afa-nm">' + _mkEsc(p.full_name || 'Sin nombre') + '</div>' +
         '<div class="al-meta">' + _mkEsc(p.email || '') + (p.country ? ' · ' + _mkEsc(p.country) : '') + '</div><span class="as-st ' + stt.k + '"><i></i>' + stt.t + '</span>' +
         '<div class="al-qa">' + (wa ? '<a class="wa" href="' + wa + '" target="_blank" rel="noopener">' + AL_IC.wa + 'WhatsApp</a>' : '') +
-          (p.email ? '<button onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + _mkEsc(p.email) + '\').then(function(){tst(\'Correo copiado\')})">' + AL_IC.copy + 'Copiar correo</button>' : '') + '</div></div>' +
+'</div></div>' +
       '<div class="al-k"><div><b>' + _mkEsc(plan) + '</b><small>Plan</small></div><div><b>' + (ends.length ? endTxt(ends[ends.length - 1]) : 'Sin plan') + '</b><small>Vence</small></div>' +
         '<div><b>' + (X || xl.last !== undefined ? _alAgo(lastDay) : '—') + '</b><small>Último ingreso</small></div></div>' +
       '<div class="wp-subtabs">' + tabs.map(function(t, i) { return '<button class="wp-subtab-btn' + (i ? '' : ' active') + '" onclick="_afaTab(this,\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>' +

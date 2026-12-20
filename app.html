@@ -159,6 +159,22 @@ html,body{overscroll-behavior-y:none;}
 }
 .lvl-thumb{height:160px;background-size:cover;background-position:center;position:relative;}
 .lvl-overlay{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,rgba(0,0,0,.7));}
+.lvl-card.cb-off .lvl-thumb{filter:grayscale(1) brightness(.55);}
+.cb-badge{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(14,14,16,.72);color:#F0F0F0;border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(4px);z-index:2;}
+.lvl-card.cb-off .lvl-title,.lvl-card.cb-off .lvl-desc{opacity:.6;}
+.em-ex{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border:1px solid var(--k-line);border-radius:12px;cursor:pointer;}
+.em-ex input{margin:3px 0 0;width:16px;height:16px;accent-color:rgb(var(--c-btn));}
+.em-ex b{display:block;font-size:.84rem;color:var(--c-text);}
+.em-ex small{display:block;font-size:.76rem;line-height:1.45;color:var(--c-muted);margin-top:2px;}
+.cb-note{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:.76rem;color:var(--c-muted);}
+.cb-note svg{width:12px;height:12px;}
+.afx-md.cb-md{width:min(400px,100%);padding:30px 26px 22px;text-align:center;}
+.cb-md .cb-ic{width:48px;height:48px;margin:0 auto 14px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(var(--c-ov),.06);border:1px solid var(--k-line);color:var(--c-text2);}
+.cb-md .cb-ic svg{width:20px;height:20px;}
+.cb-md b{display:block;font-size:1rem;color:var(--c-text);}
+.cb-md p{margin:8px 0 20px;font-size:.84rem;line-height:1.5;color:var(--c-muted);}
+.cb-ft{display:flex;gap:10px;justify-content:center;}
+.cb-ft .af-b{flex:1;}
 .lvl-info{padding:18px;}
 .lvl-title{font-family:var(--font-cond,sans-serif);font-size:1.05rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--c-text);margin-bottom:6px;}
 .lvl-desc{font-size:.78rem;color:var(--c-muted);line-height:1.5;margin-bottom:12px;}
@@ -2976,7 +2992,38 @@ function _renderSection(state) {
 
 function _hasClasesAccess() {
   if (cProfile && cProfile.role === 'admin') return true;
+  if (cProfile && cProfile._exOpen && cProfile._exOpen.length) return true;
+  return _hasAcademia();
+}
+function _hasAcademia() {
   return !!(cProfile && cProfile.membership_end && new Date(cProfile.membership_end) > new Date());
+}
+// Contenido bloqueado por alumno (profiles.course_blocked: ids de niveles o módulos que NO ve)
+function _cbSet() {
+  var s = {};
+  if (!cProfile || cProfile.role === 'admin' || cProfile.role === 'staff') return s;
+  (cProfile.course_blocked || []).forEach(function(id) { s[id] = true; });
+  return s;
+}
+// Nivel cerrado: quitado a mano, exclusivo sin comprarlo, o normal sin la academia activa
+function _lvBlocked(lv) {
+  if (!lv || !cProfile || cProfile.role === 'admin' || cProfile.role === 'staff') return false;
+  if (_cbSet()[lv.id]) return true;
+  if (lv.is_exclusive) return (cProfile._exOpen || []).indexOf(lv.id) < 0;
+  return !_hasAcademia();
+}
+function _modBlocked(md, lv) { return _lvBlocked(lv) || !!(md && _cbSet()[md.id]); }
+var _CB_LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+function _cbAsk(title) {
+  var old = document.getElementById('cb-ask'); if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'cb-ask'; ov.className = 'af-ov';
+  ov.onclick = function(e) { if (e.target === ov) ov.remove(); };
+  var wa = 'https://wa.me/593995014247?text=' + encodeURIComponent('Hola, quiero desbloquear "' + title + '" en la academia');
+  ov.innerHTML = '<div class="afx-md cb-md" role="dialog"><div class="cb-ic">' + _CB_LOCK + '</div>' +
+    '<b>' + _mkEsc(title) + '</b><p>Este contenido no está incluido en tu plan. Escríbenos y te ayudamos a desbloquearlo.</p>' +
+    '<div class="cb-ft"><button class="af-b gh" onclick="this.closest(\'.af-ov\').remove()">Cerrar</button><a class="af-b pri" href="' + wa + '" target="_blank" rel="noopener" style="text-decoration:none;">Quiero desbloquearlo</a></div></div>';
+  document.body.appendChild(ov);
 }
 function _hasLiveAccess() {
   if (cProfile && cProfile.role === 'admin') return true;
@@ -3157,7 +3204,10 @@ function loadApp(user) {
   document.body.style.overflow = 'hidden';
   document.body.style.height = '100%';
 
-  sb.from('profiles').select('*').eq('id', user.id).single().then(function(r) {
+  // Junto al perfil: niveles exclusivos que tiene abiertos (bootcamps, acompañamiento)
+  Promise.all([sb.from('profiles').select('*').eq('id', user.id).single(), sb.rpc('course_open_levels').then(function(x) { return x; }, function() { return {}; })]).then(function(rr) {
+    var r = rr[0];
+    if (r.data) r.data._exOpen = (rr[1] && rr[1].data) || [];
     cProfile = r.data;
     setTimeout(function() { if (window._splashDone) _splashDone(); }, 400);
     // Aviso al volver de conectar Discord
@@ -3894,16 +3944,17 @@ function showLevels() {
     var lvN = document.getElementById('lvm-n'); if (lvN) lvN.textContent = r.data.length + (r.data.length === 1 ? ' nivel' : ' niveles');
     r.data.forEach(function(lv, li) {
       var card = document.createElement('div');
-      card.className = 'lvl-card';
+      var cbOff = _lvBlocked(lv);
+      card.className = 'lvl-card' + (cbOff ? ' cb-off' : '');
       var modCount = lv.course_modules ? lv.course_modules.length : 0;
       var nCls = (lvLessons[lv.id] || []).length;
       card.innerHTML =
-        '<div class="lvl-thumb"' + (lv.thumbnail_url ? ' style="background-image:url(\'' + lv.thumbnail_url + '\')"' : '') + '><div class="lvl-overlay"></div></div>' +
+        '<div class="lvl-thumb"' + (lv.thumbnail_url ? ' style="background-image:url(\'' + lv.thumbnail_url + '\')"' : '') + '><div class="lvl-overlay"></div>' + (cbOff ? '<span class="cb-badge">' + _CB_LOCK + '</span>' : '') + '</div>' +
         '<div class="lvl-info">' +
-          '<span class="lvl-tag" id="lvl-tag-' + lv.id + '">Nivel ' + (li + 1) + '</span>' +
+          '<span class="lvl-tag" id="lvl-tag-' + (cbOff ? 'x' : '') + lv.id + '">Nivel ' + (li + 1) + '</span>' +
           '<div class="lvl-title">' + lv.title + '</div>' +
           '<div class="lvl-desc">' + (lv.description || '') + '</div>' +
-          '<div class="lvl-meta"><span class="lvl-mc">' + modCount + ' módulo' + (modCount !== 1 ? 's' : '') + '</span><span class="lvl-cc">' + nCls + ' clase' + (nCls !== 1 ? 's' : '') + '</span><div class="lvl-prog" id="lvl-prog-' + lv.id + '"></div></div>' +
+          '<div class="lvl-meta"><span class="lvl-mc">' + modCount + ' módulo' + (modCount !== 1 ? 's' : '') + '</span>' + (cbOff ? '<span class="cb-note">' + _CB_LOCK + 'No incluido en tu plan</span>' : '<span class="lvl-cc">' + nCls + ' clase' + (nCls !== 1 ? 's' : '') + '</span>') + '<div class="lvl-prog" id="lvl-prog-' + (cbOff ? 'x' : '') + lv.id + '"></div></div>' +
         '</div>';
       if (ed) {
         if (lv.is_published === false) card.insertAdjacentHTML('beforeend', '<span class="ce-draft ce-draft-card">Borrador</span>');
@@ -3913,6 +3964,7 @@ function showLevels() {
         card.addEventListener('click', function(e) {
           var b = e.target.closest('[data-ce]');
           if (b) { e.stopPropagation(); if (b.dataset.ce === 'edit') openEditModal('level', level); else dLevel(level.id); return; }
+          if (_lvBlocked(level)) { _cbAsk(level.title); return; }
           openLevel(level);
         });
       })(lv);
@@ -4054,6 +4106,8 @@ function showLessons(mod, level, progress) {
           }
         }
 
+        var cbOff = _modBlocked(module, level);
+        if (cbOff) isLocked = true;
         var isCurrentMod = mod && module.id === mod.id;
         var doneCount = lessons.filter(function(l){ return prog[l.id]; }).length;
 
@@ -4074,8 +4128,8 @@ function showLessons(mod, level, progress) {
           '</div>' +
           '<span class="lp-num">' + modNum + '</span>' +
           '<div class="ls-mod-info">' +
-            '<div class="ls-mod-title">' + module.title + (isLocked ? ' <span style="font-size:.65rem;color:var(--c-muted);font-weight:400;">· Disponible semana ' + unlockWeek + '</span>' : '') + '</div>' +
-            '<div class="ls-mod-meta">' + (lessons.length ? doneCount + ' de ' + lessons.length + ' completadas' : 'Sin clases') + '</div>' +
+            '<div class="ls-mod-title">' + module.title + (isLocked && !cbOff ? ' <span style="font-size:.65rem;color:var(--c-muted);font-weight:400;">· Disponible semana ' + unlockWeek + '</span>' : '') + '</div>' +
+            '<div class="ls-mod-meta">' + (cbOff ? 'No incluido en tu plan' : lessons.length ? doneCount + ' de ' + lessons.length + ' completadas' : 'Sin clases') + '</div>' +
             (lessons.length ? '<span class="lp-mbar"><i style="width:' + Math.round(doneCount / lessons.length * 100) + '%"></i></span>' : '') +
           '</div>' +
           (ceEd ? '<div class="ce-mtools"><button class="ce-ic sm" title="Editar módulo" data-ce="edit">' + CE_IC.edit + '</button><button class="ce-ic sm r" title="Eliminar módulo" data-ce="del">' + CE_IC.del + '</button></div>' : '') +
@@ -4088,6 +4142,11 @@ function showLessons(mod, level, progress) {
 
         if (isLocked) {
           lessonsDiv.innerHTML = '';
+          if (cbOff) modHeader.addEventListener('click', function(e) {
+            var ceB = e.target.closest('[data-ce]');
+            if (ceB) { e.stopPropagation(); if (ceB.dataset.ce === 'edit') openEditModal('module', module); else dModule(module.id); return; }
+            _cbAsk(module.title);
+          });
         } else {
 
         modHeader.addEventListener('click', function(e) {
@@ -8842,6 +8901,21 @@ function _afToggle(id, title, sub, on, fn) {
   '.afa-dzb:hover{background:rgba(var(--c-bad),.08);}' +
   '.afa-dzb:disabled{opacity:.4;cursor:not-allowed;background:none;}' +
   '.afa-dz.ask{display:block;}' +
+  '.cb-adm{margin-top:22px;}' +
+  '.cb-h{padding-bottom:10px;border-bottom:1px solid var(--k-line);}' +
+  '.cb-h b{display:block;font-size:.86rem;font-weight:600;color:var(--c-text);}' +
+  '.cb-h small{display:block;font-size:.76rem;color:var(--c-muted);margin-top:2px;}' +
+  '.cb-lv{border-bottom:1px solid var(--k-line);}' +
+  '.cb-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;}' +
+  '.cb-tg{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;font-family:inherit;cursor:pointer;color:inherit;}' +
+  '.cb-tg:disabled{cursor:default;}' +
+  '.cb-tg b{display:block;font-size:.84rem;font-weight:600;color:var(--c-text);}' +
+  '.cb-tg:disabled b{color:var(--c-muted);}' +
+  '.cb-tg small{display:block;font-size:.74rem;color:var(--c-muted);margin-top:2px;}' +
+  '.cb-tg u{text-decoration:none;color:rgb(var(--c-acc));}' +
+  '.cb-mods{padding:0 0 12px 2px;display:grid;gap:2px;}' +
+  '.cb-md2{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:.8rem;color:var(--c-text2);cursor:pointer;}' +
+  '.cb-md2 input{width:16px;height:16px;margin:0;accent-color:rgb(var(--c-btn));cursor:pointer;}' +
   '.afa-dz input{width:100%;height:40px;margin:10px 0;padding:0 12px;border-radius:10px;border:1px solid var(--k-line);background:var(--c-bg);color:var(--c-text);font:500 .86rem inherit;font-family:inherit;outline:none;box-sizing:border-box;}' +
   '.afa-dz .row{display:flex;justify-content:flex-end;gap:8px;}' +
   '.afa-dz .row .afa-dzb.no{border-color:var(--k-line);color:var(--c-text2);}' +
@@ -8909,13 +8983,72 @@ function viewStudentProfile(id) {
           '<div class="afa-num"><div><b>' + _mkEsc(plan) + '</b><small>Plan</small></div><div><b>' + _fmtExpiry(p.membership_end) + '</b><small>Clases</small></div><div><b>' + (p.live_end ? _fmtExpiry(p.live_end) : 'Sin acceso') + '</b><small>En vivo</small></div></div></div>' +
         '<div class="wp-subtabs">' + tabs.map(function(t, i) { return '<button class="wp-subtab-btn' + (i ? '' : ' active') + '" onclick="_afaTab(this,\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>' +
         '<div class="afa-bd">' +
-          '<div class="afa-pn" data-k="acc">' + accesos + '</div>' +
+          '<div class="afa-pn" data-k="acc">' + accesos + '<div class="cb-adm" id="cb-adm"></div></div>' +
           '<div class="afa-pn" data-k="dat" style="display:none"><div class="af-dl">' + datos.map(function(d) { return '<div><span>' + d[0] + '</span><b>' + d[1] + '</b></div>'; }).join('') + '</div>' + bDel + '</div>' +
           (p.bio ? '<div class="afa-pn af-bio" data-k="bio" style="display:none">' + _mkEsc(p.bio) + '</div>' : '') +
         '</div>' +
         '<div class="afa-ft">' + bRec + bPrg + '</div>');
       _tabInk(ov.querySelector('.wp-subtabs'));
+      _cbAdm(p);
     }
+  });
+}
+
+// Ficha > Accesos: qué niveles y módulos de la academia ve este alumno
+function _cbAdm(p) {
+  var box = document.getElementById('cb-adm'); if (!box || !cProfile || cProfile.role !== 'admin' || p.role === 'admin') return;
+  window._cbStu = { id: p.id, blocked: (p.course_blocked || []).slice(), granted: (p.course_granted || []).slice(), byPlan: {} };
+  Promise.all([
+    sb.from('course_levels').select('id, title, sort_order, is_exclusive, course_modules(id, title, sort_order)').eq('is_published', true).order('sort_order'),
+    sb.rpc('course_open_levels', { uid: p.id }).then(function(x) { return x; }, function() { return {}; })
+  ]).then(function(rr) {
+    window._cbLv = rr[0].data || [];
+    // Lo que abre su plan o sus compras (sin contar lo dado a mano)
+    var gr = window._cbStu.granted;
+    ((rr[1] && rr[1].data) || []).forEach(function(id) { if (gr.indexOf(id) < 0) window._cbStu.byPlan[id] = true; });
+    _cbAdmDraw();
+  });
+}
+function _cbAdmDraw(openId) {
+  var box = document.getElementById('cb-adm'); if (!box || !window._cbStu) return;
+  var st = window._cbStu, bl = {}; st.blocked.forEach(function(id) { bl[id] = true; });
+  var lvs = window._cbLv || [];
+  if (!lvs.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="cb-h"><b>Contenido de la academia</b><small>Apaga lo que este alumno no debe ver. Lo verá con candado.</small></div>' +
+    lvs.map(function(lv) {
+      var mods = (lv.course_modules || []).slice().sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
+      var has = !lv.is_exclusive || st.byPlan[lv.id] || st.granted.indexOf(lv.id) >= 0;
+      var lvOn = has && !bl[lv.id], nOn = lvOn ? mods.filter(function(m) { return !bl[m.id]; }).length : 0;
+      var sub = !lvOn ? (lv.is_exclusive && !has ? 'Exclusivo · no lo ha comprado' : 'Bloqueado') : (lv.is_exclusive ? (st.byPlan[lv.id] ? 'Exclusivo · por su compra · ' : 'Exclusivo · dado a mano · ') : '') + (nOn === mods.length ? 'Todos los módulos' : nOn + ' de ' + mods.length + ' módulos');
+      var open = openId === lv.id;
+      return '<div class="cb-lv' + (open ? ' open' : '') + '"><div class="cb-row"><button class="cb-tg" onclick="_cbAdmDraw(this.closest(\'.cb-lv\').classList.contains(\'open\') ? null : \'' + lv.id + '\')"' + (lvOn ? '' : ' disabled') + '><b>' + _mkEsc(lv.title) + '</b><small>' + sub + (lvOn && mods.length ? ' · <u>' + (open ? 'Ocultar' : 'Elegir') + '</u>' : '') + '</small></button>' +
+        '<label class="wp-toggle"><input type="checkbox" ' + (lvOn ? 'checked' : '') + ' onchange="_cbSet2(\'' + lv.id + '\',this.checked,\'' + lv.id + '\')"><span class="wp-toggle-track"></span></label></div>' +
+        (open && lvOn ? '<div class="cb-mods">' + mods.map(function(m) {
+          return '<label class="cb-md2"><input type="checkbox" ' + (bl[m.id] ? '' : 'checked') + ' onchange="_cbSet2(\'' + m.id + '\',this.checked,\'' + lv.id + '\')"><span>' + _mkEsc(m.title) + '</span></label>';
+        }).join('') + '</div>' : '') + '</div>';
+    }).join('');
+}
+function _cbSet2(id, on, lvId) {
+  var st = window._cbStu; if (!st) return;
+  var lv = (window._cbLv || []).find(function(l) { return l.id === lvId; }) || {};
+  var b = st.blocked.filter(function(x) { return x !== id; }), g = st.granted.slice();
+  if (id === lvId && lv.is_exclusive) {
+    // Exclusivo: encender = dárselo a mano si no lo tiene; apagar = quitarlo (o bloquearlo si viene por su compra)
+    g = g.filter(function(x) { return x !== id; });
+    if (on && !st.byPlan[id]) g.push(id);
+    if (!on && st.byPlan[id]) b.push(id);
+  } else if (!on) b.push(id);
+  // Si apaga un nivel entero, sus módulos sueltos ya no hacen falta en la lista
+  if (id === lvId && !on) {
+    var ms = {}; (lv.course_modules || []).forEach(function(m) { ms[m.id] = true; });
+    b = b.filter(function(x) { return !ms[x]; });
+  }
+  st.blocked = b; st.granted = g;
+  _cbAdmDraw(id === lvId ? (on ? lvId : null) : lvId);
+  sb.from('profiles').update({ course_blocked: b, course_granted: g }).eq('id', st.id).then(function(r) {
+    if (r.error) { tst('Error: ' + r.error.message, 1); return; }
+    var c = (window._allStudents || []).find(function(x) { return x.id === st.id; }); if (c) { c.course_blocked = b.slice(); c.course_granted = g.slice(); }
+    tst(on ? '✓ Acceso dado' : '✓ Quitado para este alumno');
   });
 }
 
@@ -10312,7 +10445,8 @@ function openEditModal(type, data, parentLvId, parentModId) {
         '<div><label class="wp-label">Orden</label><input id="em-ord" type="number" class="wp-input" value="'+(data&&data.sort_order?data.sort_order:1)+'"></div>' +
         '<div style="display:flex;align-items:flex-end;padding-bottom:2px;"><label style="display:flex;align-items:center;gap:7px;font-size:.78rem;color:var(--c-text2);cursor:pointer;"><input type="checkbox" id="em-pub"'+(data&&data.is_published?' checked':' checked')+'> Publicado</label></div>' +
         '<div style="display:flex;align-items:flex-end;padding-bottom:2px;"><label style="display:flex;align-items:center;gap:7px;font-size:.78rem;color:rgb(var(--c-acc));cursor:pointer;" title="Los módulos de este nivel se desbloquean semana a semana"><input type="checkbox" id="em-controlled"'+(data&&data.is_controlled?' checked':'')+'> 🔒 Controlado por semana</label></div>' +
-      '</div>';
+      '</div>' +
+      '<label class="em-ex"><input type="checkbox" id="em-excl"'+(data&&data.is_exclusive?' checked':'')+'><span><b>Exclusivo</b><small>No viene con la academia. Solo lo ve quien compra un plan que lo incluya (acompañamiento, bootcamp) o a quien se lo des en su ficha. Los demás lo ven con candado.</small></span></label>';
 
   } else if (type === 'module') {
     html +=
@@ -10414,6 +10548,7 @@ async function saveEditModal(type, data, parentLvId, parentModId) {
       sort_order: parseInt((document.getElementById('em-ord')||{}).value) || 1,
       is_published: (document.getElementById('em-pub')||{}).checked !== false,
       is_controlled: (document.getElementById('em-controlled')||{}).checked || false,
+      is_exclusive: (document.getElementById('em-excl')||{}).checked || false,
     };
     var q = data ? sb.from('course_levels').update(payload).eq('id', data.id) : sb.from('course_levels').insert(payload);
     q.then(function(r) {
@@ -11054,6 +11189,14 @@ function openPlanModal(planId) {
           (p.tv_pine_id ? '<div id="pm-tv-list" style="margin-top:12px;"><span class="spin"></span></div>' : '') +
         '</div>' : '') +
 
+        // Card: niveles exclusivos de la academia que abre este plan (acompañamiento, bootcamps)
+        ((!isNew && 'course_levels' in p) || (isNew && (window._allPlans || []).some(function(x){ return 'course_levels' in x; })) ?
+        '<div class="wp-card">' +
+          '<div class="wp-card-head"><span class="wp-card-title">Niveles exclusivos que abre</span></div>' +
+          '<div style="font-size:.76rem;color:var(--c-muted);margin:-4px 0 10px;">Quien compre este plan los ve, aunque no tenga la academia. Marca un nivel como "Exclusivo" desde Curso.</div>' +
+          '<div id="pm-ex"><span class="spin"></span></div>' +
+        '</div>' : '') +
+
         // Card: Discord roles
         '<div class="wp-card">' +
           '<div class="wp-card-head"><span class="wp-card-icon">🎭</span><span class="wp-card-title">Roles de Discord que asigna</span></div>' +
@@ -11099,6 +11242,16 @@ function openPlanModal(planId) {
   modal.addEventListener('click', function(e){ if(e.target===modal) modal.remove(); });
 
   if (p.tv_pine_id) _admTvList(p);
+  if (document.getElementById('pm-ex')) {
+    var exSel = p.course_levels || [];
+    sb.from('course_levels').select('id, title').eq('is_exclusive', true).order('sort_order').then(function(r) {
+      var box = document.getElementById('pm-ex'); if (!box) return;
+      var lv = r.data || [];
+      box.innerHTML = lv.length ? lv.map(function(l) {
+        return '<label class="cb-md2"><input type="checkbox" class="pm-ex-c" value="' + l.id + '"' + (exSel.indexOf(l.id) >= 0 ? ' checked' : '') + '><span>' + _mkEsc(l.title) + '</span></label>';
+      }).join('') : '<div style="font-size:.8rem;color:var(--c-muted);">Aún no hay niveles exclusivos.</div>';
+    });
+  }
 
   // Cargar roles de Discord disponibles como chips (solo los marcados "Disponible",
   // más cualquiera que este plan ya tuviera asignado aunque después se haya ocultado)
@@ -11141,6 +11294,9 @@ function openPlanModal(planId) {
     };
     var n1 = document.getElementById('pm-1on1-n');
     if (n1 && n1.value !== '') data.sessions_1on1 = parseInt(n1.value, 10);
+    if (document.getElementById('pm-ex') && !document.querySelector('#pm-ex .spin')) {
+      data.course_levels = Array.prototype.map.call(document.querySelectorAll('.pm-ex-c:checked'), function(c) { return c.value; });
+    }
     if (document.getElementById('pm-store')) {
       data.in_store = document.getElementById('pm-store').checked;
       data.extra_1on1 = parseInt(document.getElementById('pm-extra').value, 10) || 0;

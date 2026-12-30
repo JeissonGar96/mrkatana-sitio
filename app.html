@@ -2852,7 +2852,7 @@ var cUser = null, cProfile = null;
 // Si app_inicio falla o no existe, todo funciona como antes.
 var _MB = (function() {
   var KEY = 'mk-boot', D = null, P = null, on = false, used = false, dirty = {}, uid = null, real = sb.rest && sb.rest.fetch;
-  function clear() { on = false; D = null; try { localStorage.removeItem(KEY); } catch (e) {} }
+  function clear() { on = false; D = null; T = null; clearTimeout(saveT); try { localStorage.removeItem(KEY); localStorage.removeItem(TKEY); } catch (e) {} }
   function dk(x) { return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
   // Fechas: igual que en _pgLoad y _ntLoad
   function args(user) {
@@ -2909,19 +2909,64 @@ var _MB = (function() {
   function reply(fn, d, u, one) {
     var r = fn(d, u.searchParams), st = 200;
     if (one) { if (r.length === 1) r = r[0]; else { st = 406; r = { code: 'PGRST116', message: 'Cannot coerce the result to a single JSON object', details: 'The result contains ' + r.length + ' rows', hint: null }; } }
-    return new Response(JSON.stringify(r), { status: st, headers: { 'Content-Type': 'application/json' } });
+    var body = JSON.stringify(r); if (!used && !/\/rpc\//.test(u.pathname)) put(sig(u, one), st, body);
+    return new Response(body, { status: st, headers: { 'Content-Type': 'application/json' } });
+  }
+  // ── Pestañas: lo último que respondió cada consulta (memoria + este navegador). Al volver a una pestaña se pinta con eso,
+  // se pide lo nuevo por detrás y, si algo cambió, se vuelve a pintar una vez.
+  var TKEY = 'mk-tabs', T = null, win = 0, quiet = false, run = 0, left = 0, diff = false, wrote = {}, saveT = 0, warmU = '';
+  function tabs() {
+    if (!T) { try { T = JSON.parse(localStorage.getItem(TKEY) || 'null'); } catch (e) {} if (!T || T.uid !== uid) T = { uid: uid, q: {} }; }
+    return T.q;
+  }
+  function sig(u, one) {
+    var a = []; u.searchParams.forEach(function(v, k) { a.push(k + '=' + v.replace(uid, 'U').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, 'T')); });
+    return u.pathname.split('/rest/v1/')[1] + '?' + a.sort().join('&') + (one ? '#1' : '');
+  }
+  function put(k, st, body) {
+    if (body.length > 150000) return;
+    tabs()[k] = [st, body];
+    clearTimeout(saveT); saveT = setTimeout(function() {
+      if (!T) return; var j = JSON.stringify(T);
+      try { if (j.length < 1500000) localStorage.setItem(TKEY, j); else localStorage.removeItem(TKEY); } catch (e) { try { localStorage.removeItem(TKEY); } catch (x) {} }
+    }, 800);
+  }
+  function drop(tb) { wrote[tb] = Date.now(); var q = tabs(); Object.keys(q).forEach(function(k) { if (k.indexOf(tb) >= 0) delete q[k]; }); put('_', 200, ''); }
+  // Pide de verdad y guarda la respuesta (salvo que mientras tanto se haya escrito en esa tabla)
+  function fresh(k, input, init) {
+    var t0 = Date.now();
+    return real(input, init).then(function(r) {
+      if (r.status !== 200 && r.status !== 406) return r;
+      return r.clone().text().then(function(b) {
+        var bad = Object.keys(wrote).some(function(tb) { return wrote[tb] >= t0 && k.indexOf(tb) >= 0; });
+        if (!bad) put(k, r.status, b);
+        return r;
+      });
+    });
+  }
+  function tabFetch(u, input, init, one) {
+    if (/count=/.test(new Headers((init && init.headers) || {}).get('Prefer') || '')) return real(input, init);
+    var k = sig(u, one), c = tabs()[k];
+    if (!c) return fresh(k, input, init);
+    if (!quiet) {
+      var me = run; left++;
+      fresh(k, input, init).then(function() { var n = tabs()[k]; if (n && n[1] !== c[1] && me === run) diff = true; }, function() {}).then(function() {
+        if (me === run && --left === 0 && diff) { diff = false; _mkTabFresh(); }
+      });
+    }
+    return Promise.resolve(new Response(c[1], { status: c[0], headers: { 'Content-Type': 'application/json' } }));
   }
   if (real) sb.rest.fetch = function(input, init) {
     var m = String((init && init.method) || 'GET').toUpperCase(), u;
     try { u = new URL(typeof input === 'string' ? input : (input.url || String(input))); } catch (e) { return real(input, init); }
     var rpc = u.pathname.indexOf('/rpc/') > 0;
     if (m !== 'GET' && m !== 'HEAD' && !rpc) { // se guardó algo: esa tabla ya no se responde con la copia
-      var tb = u.pathname.split('/rest/v1/')[1]; if (tb !== 'daily_activity') dirty[tb] = 1;
+      var tb = u.pathname.split('/rest/v1/')[1]; if (tb !== 'daily_activity') dirty[tb] = 1; if (uid) drop(tb.split('?')[0]);
       return real(input, init);
     }
-    if (!on || m === 'HEAD') return real(input, init);
-    var fn = find(u); if (!fn) return real(input, init);
-    var one = /pgrst\.object/.test(new Headers((init && init.headers) || {}).get('Accept') || '');
+    if (m === 'HEAD') return real(input, init);
+    var one = /pgrst\.object/.test(new Headers((init && init.headers) || {}).get('Accept') || ''), fn = on && find(u);
+    if (!fn) return uid && !rpc && Date.now() < win ? tabFetch(u, input, init, one) : (uid && !rpc && !one && sig(u, false) === warmU ? fresh(warmU, input, init) : real(input, init));
     if (D) return Promise.resolve(reply(fn, D, u, one));
     return P.then(function(d) { return d ? reply(fn, d, u, one) : real(input, init); });
   };
@@ -2941,9 +2986,27 @@ var _MB = (function() {
       return d;
     });
   }
+  if (real) setTimeout(function() { _MB.warm(); }, 9000);
   return {
     clear: clear,
     ready: ready,
+    // Se abre una pestaña: durante un momento sus consultas pueden salir de lo guardado (q = repintar sin volver a pedir)
+    tab: function(st, q) {
+      run++; left = 0; diff = false; quiet = !!q;
+      win = ({ dash: 1, sesiones: 1, reuniones: 1, clases: 1, herramientas: 1 })[st.section] && !st.tool && !st.lessonId && !st.moduleId && !st.levelId ? Date.now() + 1500 : 0;
+    },
+    // Con la app ya abierta, deja listas En vivo, Curso y Reuniones, de una en una y solo lo que falte
+    warm: function() {
+      if (!real || !uid || !cUser) return;
+      var L = []; tabs();
+      if (_secOpen('sesiones')) L.push(function() { return sb.from('live_sessions').select('*').order('scheduled_at'); });
+      if (_hasClasesAccess()) L.push(function() { var q = sb.from('course_levels').select('*, course_modules(id, course_lessons(id, is_published))'); if (!_canEditCourse()) q = q.eq('is_published', true); return q.order('sort_order'); });
+      if (_secOpen('reuniones')) L.push(
+        function() { return sb.from('meetings_1on1').select('*').eq('student_id', uid).order('scheduled_at'); },
+        function() { return sb.from('recordings_1on1').select('*').eq('student_id', uid).order('recorded_at', { ascending: false }); },
+        function() { return sb.from('purchases').select('*').eq('user_id', uid); });
+      (function next() { var f = L.shift(); if (!f || !T || document.hidden) return; var q = f(); warmU = sig(q.url, false); if (tabs()[warmU]) { next(); return; } Promise.resolve(q).then(next, next); })();
+    },
     // Usuario guardado + copia lista: devuelve el usuario para pintar ya mismo (sin esperar a Supabase)
     cached: function() {
       if (!real || /[?&#](whop|discord_|error|access_token|type)/.test(location.search + location.hash)) return null;
@@ -2958,6 +3021,19 @@ var _MB = (function() {
   };
 })();
 sb.auth.onAuthStateChange(function(ev) { if (ev === 'SIGNED_OUT') _MB.clear(); });
+// ¿Se puede repintar la pestaña sin molestar? (no si escribe, tiene una ventana abierta, hace el tutorial o está en una llamada)
+function _mkBusy() {
+  var a = document.activeElement;
+  return !!(window._tourOn || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('.wp-overlay, .af-ov, .sum-ov, .jn-ov, #lv-room-box, #mobile-player-overlay') || (typeof _lvApi !== 'undefined' && _lvApi) || (typeof _lvAutoJoin !== 'undefined' && _lvAutoJoin));
+}
+function _mkRepaint(st) {
+  var am = document.getElementById('amain'), ad = document.getElementById('appdash'), y1 = am ? am.scrollTop : 0, y2 = ad ? ad.scrollTop : 0;
+  _mkCourseCache = null; _pgAt = 0;
+  _renderSection(st, true);
+  setTimeout(function() { am = document.getElementById('amain'); if (am) am.scrollTop = y1; if (ad) ad.scrollTop = y2; }, 60);
+}
+// La pestaña abierta se pintó con lo guardado y llegó algo distinto
+function _mkTabFresh() { if (cUser && !_mkBusy()) _mkRepaint(history.state || { section: 'dash' }); }
 // Llegaron datos nuevos después de pintar con la copia guardada
 function _mkBootFresh(d) {
   if (!cUser) return;
@@ -2967,13 +3043,8 @@ function _mkBootFresh(d) {
     var st = history.state || { section: 'dash' }, was = _secOpen(st.section);
     cProfile = p; _mkCourseCache = null; _pgAt = 0; _nt.seen = null;
     _ntLoad(); _mkLoadSiteTheme(); if (!_isTeam()) _navLocks();
-    var am = document.getElementById('amain'), ad = document.getElementById('appdash'), a = document.activeElement;
-    var busy = window._tourOn || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
-    if ((st.section === 'dash' && !busy) || was !== _secOpen(st.section)) {
-      var y1 = am ? am.scrollTop : 0, y2 = ad ? ad.scrollTop : 0;
-      _renderSection(st);
-      am = document.getElementById('amain'); if (am) am.scrollTop = y1; if (ad) ad.scrollTop = y2;
-    } else if (st.section !== 'admin' && st.section !== 'clases') _mkRenderRPanel(!_hasClasesAccess());
+    if ((st.section === 'dash' && !_mkBusy()) || was !== _secOpen(st.section)) _mkRepaint(st);
+    else if (st.section !== 'admin' && st.section !== 'clases') _mkRenderRPanel(!_hasClasesAccess());
   };
   if (d) { d.profile._exOpen = d.open || []; go(JSON.parse(JSON.stringify(d.profile))); return; }
   // app_inicio falló: se pide el perfil como siempre
@@ -3070,7 +3141,8 @@ function _restoreAmain() {
   if (mob) mob.remove();
 }
 
-function _renderSection(state) {
+function _renderSection(state, repaint) {
+  _MB.tab(state, repaint);
   _activateNav(state.section);
   var _alay = document.querySelector('.alay');
   // Panel derecho "Tu perfil" en todas las pestañas del alumno (no en Admin ni dentro de una clase)

@@ -24,6 +24,7 @@
 
 <title>Mr. Katana | App</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://rxyezbyvwqwihggechsc.supabase.co" crossorigin>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -2844,6 +2845,141 @@ if (/type=recovery/.test(location.hash)) location.replace('/login?nueva-clave' +
 var sb = supabase.createClient(SB_URL, SB_KEY);
 var cUser = null, cProfile = null;
 
+// ── CARGA RÁPIDA ──
+// Al abrir la app se pide todo en UNA consulta (función app_inicio de Supabase) y se guarda una copia en este navegador.
+// La próxima vez se pinta al instante con la copia y, cuando llega lo nuevo, se actualiza la pantalla (_mkBootFresh).
+// Las consultas de siempre no cambian: _MB responde las que ya vienen en app_inicio; el resto va normal a Supabase.
+// Si app_inicio falla o no existe, todo funciona como antes.
+var _MB = (function() {
+  var KEY = 'mk-boot', D = null, P = null, on = false, used = false, dirty = {}, uid = null, real = sb.rest && sb.rest.fetch;
+  function clear() { on = false; D = null; try { localStorage.removeItem(KEY); } catch (e) {} }
+  function dk(x) { return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
+  // Fechas: igual que en _pgLoad y _ntLoad
+  function args(user) {
+    var d = new Date(), m0 = new Date(d.getFullYear(), d.getMonth(), 1), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7), s0 = mon < m0 ? mon : m0;
+    return { p_avisos: new Date(Math.max(Date.now() - 60 * 864e5, user.created_at ? new Date(user.created_at).getTime() - 864e5 : 0)).toISOString(),
+      p_lunes: dk(mon), p_lunes_ts: mon.toISOString(), p_s0: dk(s0), p_s0_ts: s0.toISOString(), p_mes: dk(m0) };
+  }
+  // ¿El perfil puede entrar directo? (sin pantallas de completar perfil ni Discord obligatorio)
+  function ready(d) {
+    var p = d && d.profile, n = new Date(); if (!p) return false;
+    if (p.role === 'admin') return true;
+    var paid = p.role === 'staff' || p.access_1on1 || (d.open || []).length || (p.membership_end && new Date(p.membership_end) > n) || (p.live_end && new Date(p.live_end) > n);
+    return !!p.avatar_url && !!(p.discord_id || !paid);
+  }
+  var up = function(a, min) { return a.filter(function(x) { return new Date(x.scheduled_at) >= Date.now() - (min || 0) * 60000; }); };
+  var liveOn = function(d) { return d.live_on.filter(function(x) { return !x.end_time || new Date(x.end_time) > new Date(); }); };
+  // Firma de la consulta (tabla + filtros, con las fechas y el usuario tapados) → de dónde sale la respuesta
+  var MAP = {
+    'profiles?id=eq.U&select=*': function(d) { return d.profile ? [d.profile] : []; },
+    'purchases?limit=1&order=created_at.desc&select=id,status,created_at&status=in.(paid,active,completed)&user_id=eq.U': function(d) { return d.purchases; },
+    'user_settings?id=eq.U&select=notif_seen_at': function(d) { return d.settings; },
+    'notifications?created_at=gte.T&limit=40&order=created_at.desc&select=id,kind,title,body,link,data,banner,created_at': function(d) { return d.notifs; },
+    'site_settings?id=eq.1&select=theme': function(d) { return d.theme; },
+    'ads?active=eq.true&order=sort_order.asc&select=*': function(d) { return d.ads; },
+    'cal_overrides?select=event_name,event_date,actual_value': function(d) { return d.cal; },
+    'roadmap_weeks?limit=1&order=week_number.desc&select=week_number': function(d) { return d.roadmap.slice(-1); },
+    'live_sessions?is_active=eq.true&limit=1&select=*': liveOn,
+    'live_sessions?is_active=eq.true&limit=1&select=title,discord_url': liveOn,
+    'live_sessions?limit=3&order=scheduled_at.asc&scheduled_at=gte.T&select=*': function(d) { return up(d.live_next).slice(0, 3); },
+    'live_sessions?limit=3&order=scheduled_at.asc&scheduled_at=gte.T&select=title,scheduled_at,is_active': function(d) { return up(d.live_next).slice(0, 3); },
+    'live_sessions?limit=1&order=scheduled_at.asc&scheduled_at=gte.T&select=scheduled_at': function(d) { return up(d.live_next).slice(0, 1); },
+    'meetings_1on1?limit=1&or=(status.is.null,status.neq.cancelled)&order=scheduled_at.asc&scheduled_at=gte.T&select=*&student_id=eq.U': function(d) { return up(d.meetings, 30).slice(0, 1); },
+    'meetings_1on1?limit=2&or=(status.is.null,status.neq.cancelled)&order=scheduled_at.asc&scheduled_at=gte.T&select=*&student_id=eq.U': function(d) { return up(d.meetings, 30).slice(0, 2); },
+    'meetings_1on1?limit=2&or=(status.is.null,status.neq.cancelled)&order=scheduled_at.asc&scheduled_at=gte.T&select=title,scheduled_at&student_id=eq.U': function(d) { return up(d.meetings).slice(0, 2); },
+    'course_levels?is_controlled=eq.true&limit=1&select=id': function(d) { return d.levels.filter(function(l) { return l.is_controlled; }).slice(0, 1); },
+    'course_levels?is_published=eq.true&order=sort_order.asc&select=id,title,sort_order,course_modules(id,title,sort_order,is_published,course_lessons(id,title,sort_order,is_published,video_url,thumbnail_url,duration_minutes))': function(d) { return d.levels; },
+    'lesson_progress?completed=eq.true&select=lesson_id&user_id=eq.U': function(d) { return d.progress.filter(function(x) { return x.completed; }); },
+    'lesson_progress?completed_at=gte.T&select=completed_at&user_id=eq.U': function(d, q) { var t = new Date(q.get('completed_at').slice(4)); return d.progress.filter(function(x) { return x.completed_at && new Date(x.completed_at) >= t; }); },
+    'journal_trades?close_time=gte.T&limit=5000&select=account_id,open_time,close_time,profit,commission,swap,note,screenshot_path&user_id=eq.U': function(d) { return d.trades; },
+    'journal_days?day=gte.T&select=day,no_trade,note&user_id=eq.U': function(d) { return d.days; },
+    'journal_accounts?order=created_at.asc&select=id,nickname,broker,server,login,balance,currency,created_at&user_id=eq.U': function(d) { return d.accounts; },
+    'journal_rank_picks?month=eq.T&select=account_id,changes': function(d) { return d.picks; },
+    'daily_activity?day=gte.T&select=day,learned&user_id=eq.U': function(d) { return d.activity; },
+    'rpc/course_open_levels?': function(d) { return d.open; },
+    'rpc/journal_ranking_v3?': function(d) { return d.ranking; }
+  };
+  function find(u) {
+    var t = u.pathname.split('/rest/v1/')[1] || '';
+    if (dirty[t.indexOf('rpc/journal') === 0 ? 'journal_rank_picks' : t]) return null;
+    var ps = []; u.searchParams.forEach(function(v, k) { ps.push(k + '=' + v.replace(uid, 'U').replace(/\d{4}-\d\d-\d\d(T[\d:.]+Z)?/, 'T')); });
+    if (t === 'roadmap_weeks' && ps.length === 2 && /^select=\*$/.test(ps[0]) && /^week_number=eq\.\d+$/.test(ps[1])) return function(d, q) { var w = +q.get('week_number').slice(3); return d.roadmap.filter(function(x) { return x.week_number === w; }); };
+    return MAP[t + '?' + ps.sort().join('&')] || null;
+  }
+  function reply(fn, d, u, one) {
+    var r = fn(d, u.searchParams), st = 200;
+    if (one) { if (r.length === 1) r = r[0]; else { st = 406; r = { code: 'PGRST116', message: 'Cannot coerce the result to a single JSON object', details: 'The result contains ' + r.length + ' rows', hint: null }; } }
+    return new Response(JSON.stringify(r), { status: st, headers: { 'Content-Type': 'application/json' } });
+  }
+  if (real) sb.rest.fetch = function(input, init) {
+    var m = String((init && init.method) || 'GET').toUpperCase(), u;
+    try { u = new URL(typeof input === 'string' ? input : (input.url || String(input))); } catch (e) { return real(input, init); }
+    var rpc = u.pathname.indexOf('/rpc/') > 0;
+    if (m !== 'GET' && m !== 'HEAD' && !rpc) { // se guardó algo: esa tabla ya no se responde con la copia
+      var tb = u.pathname.split('/rest/v1/')[1]; if (tb !== 'daily_activity') dirty[tb] = 1;
+      return real(input, init);
+    }
+    if (!on || m === 'HEAD') return real(input, init);
+    var fn = find(u); if (!fn) return real(input, init);
+    var one = /pgrst\.object/.test(new Headers((init && init.headers) || {}).get('Accept') || '');
+    if (D) return Promise.resolve(reply(fn, D, u, one));
+    return P.then(function(d) { return d ? reply(fn, d, u, one) : real(input, init); });
+  };
+  function load(user) {
+    var t0 = Date.now();
+    P = Promise.resolve(sb.rpc('app_inicio', args(user))).then(function(r) {
+      var d = r && !r.error && r.data;
+      return d && d.uid === uid && d.profile ? d : null;
+    }, function() { return null; }).then(function(d) {
+      if (!d) { on = false; D = null; if (used) { used = false; _mkBootFresh(null); } return null; }
+      var nw = JSON.stringify(d), old = D ? JSON.stringify(D) : '';
+      D = d; try { localStorage.setItem(KEY, nw); } catch (e) { try { localStorage.removeItem(KEY); } catch (x) {} }
+      // Lo recién llegado responde unos segundos más (lo que pide la pantalla al pintarse); después, todo normal
+      setTimeout(function() { on = false; D = null; }, 6000);
+      if (used && nw !== old) _mkBootFresh(d);
+      used = false;
+      return d;
+    });
+  }
+  return {
+    clear: clear,
+    ready: ready,
+    // Usuario guardado + copia lista: devuelve el usuario para pintar ya mismo (sin esperar a Supabase)
+    cached: function() {
+      if (!real || /[?&#](whop|discord_|error|access_token|type)/.test(location.search + location.hash)) return null;
+      try {
+        var s = JSON.parse(localStorage.getItem('sb-' + new URL(SB_URL).hostname.split('.')[0] + '-auth-token') || 'null'), c = JSON.parse(localStorage.getItem(KEY) || 'null');
+        if (!s || !s.user || !s.refresh_token || !c || c.uid !== s.user.id || !ready(c)) return null;
+        D = c; uid = c.uid; on = true; used = true;
+        return s.user;
+      } catch (e) { return null; }
+    },
+    load: function(user) { if (real) { uid = user.id; on = true; load(user); } }
+  };
+})();
+sb.auth.onAuthStateChange(function(ev) { if (ev === 'SIGNED_OUT') _MB.clear(); });
+// Llegaron datos nuevos después de pintar con la copia guardada
+function _mkBootFresh(d) {
+  if (!cUser) return;
+  if (d && !_MB.ready(d)) { location.reload(); return; }
+  var go = function(p) {
+    if (!p) return;
+    var st = history.state || { section: 'dash' }, was = _secOpen(st.section);
+    cProfile = p; _mkCourseCache = null; _pgAt = 0; _nt.seen = null;
+    _ntLoad(); _mkLoadSiteTheme(); if (!_isTeam()) _navLocks();
+    var am = document.getElementById('amain'), ad = document.getElementById('appdash'), a = document.activeElement;
+    var busy = window._tourOn || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if ((st.section === 'dash' && !busy) || was !== _secOpen(st.section)) {
+      var y1 = am ? am.scrollTop : 0, y2 = ad ? ad.scrollTop : 0;
+      _renderSection(st);
+      am = document.getElementById('amain'); if (am) am.scrollTop = y1; if (ad) ad.scrollTop = y2;
+    } else if (st.section !== 'admin' && st.section !== 'clases') _mkRenderRPanel(!_hasClasesAccess());
+  };
+  if (d) { d.profile._exOpen = d.open || []; go(JSON.parse(JSON.stringify(d.profile))); return; }
+  // app_inicio falló: se pide el perfil como siempre
+  Promise.all([sb.from('profiles').select('*').eq('id', cUser.id).single(), sb.rpc('course_open_levels')]).then(function(r) { if (r[0].data) { r[0].data._exOpen = r[1].data || []; go(r[0].data); } }, function() {});
+}
+
 // ── SPA ROUTER (global scope) ──
 function buildUrl(state) {
   var base = '/app/' + state.section;
@@ -3165,7 +3301,7 @@ window.addEventListener('popstate', function(e) {
 });
 
 // ── INIT ──
-window.onload = function() {
+document.addEventListener('DOMContentLoaded', function() { // sin esperar fotos ni fuentes
 
   // Logout
   document.getElementById('btn-out').onclick = function() {
@@ -3183,15 +3319,19 @@ window.onload = function() {
   });
 
   // Check session — redirect to login if not authenticated
+  var _cu = _MB.cached(); // con copia guardada se pinta ya; si no, se espera la sesión
+  if (_cu) loadApp(_cu);
   sb.auth.getSession().then(function(r) {
     if (r.data && r.data.session) {
-      loadApp(r.data.session.user);
+      _MB.load(r.data.session.user);
+      if (!_cu) loadApp(r.data.session.user);
     } else {
+      _MB.clear();
       _toLogin();
     }
   });
 
-};
+});
 
 
 // ── APP ──
@@ -3949,7 +4089,7 @@ function showLevels() {
       var modCount = lv.course_modules ? lv.course_modules.length : 0;
       var nCls = (lvLessons[lv.id] || []).length;
       card.innerHTML =
-        '<div class="lvl-thumb"' + (lv.thumbnail_url ? ' style="background-image:url(\'' + lv.thumbnail_url + '\')"' : '') + '><div class="lvl-overlay"></div>' + (cbOff ? '<span class="cb-badge">' + _CB_LOCK + '</span>' : '') + '</div>' +
+        '<div class="lvl-thumb"' + (lv.thumbnail_url ? ' style="background-image:url(\'' + _im(lv.thumbnail_url, 828) + '\')"' : '') + '><div class="lvl-overlay"></div>' + (cbOff ? '<span class="cb-badge">' + _CB_LOCK + '</span>' : '') + '</div>' +
         '<div class="lvl-info">' +
           '<span class="lvl-tag" id="lvl-tag-' + (cbOff ? 'x' : '') + lv.id + '">Nivel ' + (li + 1) + '</span>' +
           '<div class="lvl-title">' + lv.title + '</div>' +
@@ -4161,7 +4301,7 @@ function showLessons(mod, level, progress) {
 
         lessons.forEach(function(lesson, idx) {
           var done = prog[lesson.id];
-          var thumbUrl = lesson.thumbnail_url || getThumb(lesson.video_url);
+          var thumbUrl = _im(lesson.thumbnail_url, 384) || getThumb(lesson.video_url);
           var item = document.createElement('div');
           item.className = 'ls-lesson-item' + (done ? ' done' : '');
           item.id = 'li-' + lesson.id;
@@ -5312,9 +5452,10 @@ function _pushSubscribe(ask) {
         return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       });
     }).then(function(sub) {
-      var j = sub.toJSON();
+      var j = sub.toJSON(), pk = cUser.id + '|' + j.endpoint;
+      try { var ps = JSON.parse(localStorage.getItem('mk-push-ok') || '{}'); if (!ask && ps.k === pk && Date.now() - ps.t < 864e5) return true; } catch (e) {}
       return sb.from('push_subscriptions').upsert({ user_id: cUser.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' })
-        .then(function(r) { return !r.error; });
+        .then(function(r) { if (!r.error) try { localStorage.setItem('mk-push-ok', JSON.stringify({ k: pk, t: Date.now() })); } catch (e) {} return !r.error; });
     });
   }).catch(function() { return false; });
 }
@@ -5698,7 +5839,7 @@ function _pgLoad(force) {
     sb.from('journal_days').select('day, no_trade, note').eq('user_id', cUser.id).gte('day', dk(s0)),
     sb.from('journal_accounts').select('id, nickname, broker, server, login, balance, currency, created_at').eq('user_id', cUser.id).order('created_at'),
     sb.from('journal_rank_picks').select('account_id, changes').eq('month', dk(m0)),
-    sb.from('daily_activity').select('day, learned').gte('day', dk(mon)).then(function(x) { return x; }, function() { return {}; }),
+    sb.from('daily_activity').select('day, learned').eq('user_id', cUser.id).gte('day', dk(mon)).then(function(x) { return x; }, function() { return {}; }),
     sb.from('lesson_progress').select('completed_at').eq('user_id', cUser.id).gte('completed_at', mon.toISOString()).then(function(x) { return x; }, function() { return {}; })
   ]).then(function(r) {
     // Cuenta del ranking: solo la que el alumno eligió este mes (sin elegir no participa). Válidas: no demo; Exness con $100 o más
@@ -6909,8 +7050,44 @@ function _mkWhen(iso) {
 // CDN de la librería de Bunny Stream (Bunny → Stream → tu librería → API → "CDN Hostname").
 // Sin esto Bunny no permite armar la miniatura a partir del video.
 var MK_BUNNY_CDN = 'vz-a235fbc4-289.b-cdn.net';
+// Fotos de Academia: Vercel las entrega achicadas (w = 384 o 828, ver "images" en vercel.json). Si fallara, se usa la original
+function _im(u, w) {
+  if (!u || window._imOff || u.indexOf(SB_URL + '/storage/v1/object/public/course-images/') !== 0) return u || '';
+  var o = '/_vercel/image?url=' + encodeURIComponent(u) + '&w=' + w + '&q=75';
+  if (!window._imTest) {
+    var t = window._imTest = new Image();
+    t.onerror = function() {
+      window._imOff = 1;
+      var back = function(x) { return x.replace(/(?:https?:\/\/[^\/"']+)?\/_vercel\/image\?url=([^&"')]+)&(?:amp;)?w=\d+&(?:amp;)?q=75/g, function(m, e) { return decodeURIComponent(e); }); };
+      document.querySelectorAll('[style*="_vercel/image"]').forEach(function(e) { e.setAttribute('style', back(e.getAttribute('style'))); });
+      document.querySelectorAll('img[src*="_vercel/image"]').forEach(function(e) { e.style.display = ''; e.src = back(e.getAttribute('src')); });
+    };
+    t.src = o;
+  }
+  return o;
+}
+// Achica una foto antes de subirla (lado largo máx. 1280 px, WEBP o JPG)
+function _mkShrink(file) {
+  return new Promise(function(res) {
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { res(file); return; }
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onerror = function() { URL.revokeObjectURL(u); res(file); };
+    im.onload = function() {
+      URL.revokeObjectURL(u);
+      var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      // WEBP conserva la transparencia; si el navegador no lo soporta y no es JPG, se deja la original
+      c.toBlob(function(b) {
+        if (b && b.type === 'image/webp') done(b, 'webp'); else if (file.type === 'image/jpeg') c.toBlob(function(j) { done(j, 'jpg'); }, 'image/jpeg', 0.85); else res(file);
+      }, 'image/webp', 0.85);
+      function done(b, ext) { res(b && b.size < file.size ? new File([b], 'foto.' + ext, { type: b.type }) : file); }
+    };
+    im.src = u;
+  });
+}
 function _mkThumb(l) {
-  if (l && l.thumbnail_url) return l.thumbnail_url;
+  if (l && l.thumbnail_url) return _im(l.thumbnail_url, 828);
   var u = (l && l.video_url) || '', id = '';
   // Bunny primero: sus links también traen "embed/" y no son de YouTube
   if (u.indexOf('mediadelivery.net') !== -1 || u.indexOf('bunny.net') !== -1) {
@@ -7590,14 +7767,16 @@ function _mkAdForm(a) {
     var imageUrl = a.image_url || null;
     var file = document.getElementById('ad-img').files[0];
     if (file) {
+      file = await _mkShrink(file);
       var path = 'ads/' + Date.now() + '.' + file.name.split('.').pop();
-      var up = await sb.storage.from('course-images').upload(path, file, { upsert: true });
+      var up = await sb.storage.from('course-images').upload(path, file, { upsert: true, cacheControl: '31536000' });
       if (up.error) { tst('Error al subir el logo: ' + up.error.message, 1); btn.disabled = false; btn.textContent = 'Guardar'; return; }
       imageUrl = sb.storage.from('course-images').getPublicUrl(path).data.publicUrl;
     }
     if (imgMode && banFile) {
+      banFile = await _mkShrink(banFile);
       var bpath = 'ads/banner-' + Date.now() + '.' + banFile.name.split('.').pop();
-      var bup = await sb.storage.from('course-images').upload(bpath, banFile, { upsert: true });
+      var bup = await sb.storage.from('course-images').upload(bpath, banFile, { upsert: true, cacheControl: '31536000' });
       if (bup.error) { tst('Error al subir el banner: ' + bup.error.message, 1); btn.disabled = false; btn.textContent = 'Guardar'; return; }
       bannerUrl = sb.storage.from('course-images').getPublicUrl(bpath).data.publicUrl;
     }
@@ -10272,7 +10451,7 @@ function loadAdmLevels() {
         lvH.style.cssText = 'display:flex;align-items:center;padding:11px 14px;cursor:pointer;gap:10px;';
         lvH.innerHTML =
           '<div id="arr-lv-'+lv.id+'" style="color:var(--c-muted);font-size:.75rem;transition:.2s;flex-shrink:0;">▶</div>' +
-          (lv.thumbnail_url ? '<img src="'+lv.thumbnail_url+'" style="width:36px;height:36px;border-radius:6px;object-fit:cover;flex-shrink:0;" />' : '<div style="width:36px;height:36px;border-radius:6px;background:rgba(var(--c-acc),.1);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:.9rem;">📚</div>') +
+          (lv.thumbnail_url ? '<img src="'+_im(lv.thumbnail_url, 384)+'" style="width:36px;height:36px;border-radius:6px;object-fit:cover;flex-shrink:0;" />' : '<div style="width:36px;height:36px;border-radius:6px;background:rgba(var(--c-acc),.1);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:.9rem;">📚</div>') +
           '<div style="flex:1;min-width:0;">' +
             '<div style="font-weight:600;font-size:.86rem;color:var(--c-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+lv.title+'</div>' +
             '<div style="font-size:.68rem;color:var(--c-muted);margin-top:1px;">'+mods.length+' módulo'+(mods.length!==1?'s':'')+' · '+lesCount+' clase'+(lesCount!==1?'s':'')+'</div>' +
@@ -10535,9 +10714,10 @@ async function saveEditModal(type, data, parentLvId, parentModId) {
     var file = fileInput && fileInput.files[0];
     if (file) {
       tst('Subiendo imagen...');
+      file = await _mkShrink(file);
       var ext = file.name.split('.').pop();
       var path = 'levels/' + (data ? data.id : Date.now()) + '_' + Date.now() + '.' + ext;
-      var up = await sb.storage.from('course-images').upload(path, file, { upsert: true });
+      var up = await sb.storage.from('course-images').upload(path, file, { upsert: true, cacheControl: '31536000' });
       if (up.error) { tst('Error imagen: ' + up.error.message, 1); if(btn){btn.disabled=false;btn.textContent='Guardar cambios';} return; }
       thumbnailUrl = sb.storage.from('course-images').getPublicUrl(path).data.publicUrl;
     }
@@ -10594,9 +10774,10 @@ async function saveEditModal(type, data, parentLvId, parentModId) {
       var lesThumbFileObj = lesThumbFile && lesThumbFile.files && lesThumbFile.files[0];
       if (lesThumbFileObj) {
         tst('Subiendo miniatura...');
+        lesThumbFileObj = await _mkShrink(lesThumbFileObj);
         var lesExt = lesThumbFileObj.name.split('.').pop();
         var lesPath = 'lessons/' + (data ? data.id : Date.now()) + '_' + Date.now() + '.' + lesExt;
-        var lesUp = await sb.storage.from('course-images').upload(lesPath, lesThumbFileObj, { upsert: true });
+        var lesUp = await sb.storage.from('course-images').upload(lesPath, lesThumbFileObj, { upsert: true, cacheControl: '31536000' });
         if (lesUp.error) { tst('Error miniatura: ' + lesUp.error.message, 1); if(btn){btn.disabled=false;btn.textContent='Guardar cambios';} return; }
         lesThumbUrl = sb.storage.from('course-images').getPublicUrl(lesPath).data.publicUrl;
       }
